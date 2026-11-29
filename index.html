@@ -1072,8 +1072,11 @@ window.LOP_ARRANCAR = function () {
   }
 
   var hoy = new Date();
-  document.getElementById("fecha-hoy-txt").textContent =
-    DIAS_SEMANA[(hoy.getDay() + 6) % 7] + " " + formatoCorto(hoy) + " de " + hoy.getFullYear();
+  function pintarFechaHoy() {
+    document.getElementById("fecha-hoy-txt").textContent =
+      DIAS_SEMANA[(hoy.getDay() + 6) % 7] + " " + formatoCorto(hoy) + " de " + hoy.getFullYear();
+  }
+  pintarFechaHoy();
 
   var estadoEl = document.getElementById("estado-conexion");
   var modoDemo = false;
@@ -2586,6 +2589,21 @@ window.LOP_ARRANCAR = function () {
   document.querySelectorAll(".tabs button").forEach(function (b) {
     b.addEventListener("click", function () { mostrarVista(b.dataset.vista); });
   });
+
+  // "Hoy" se actualiza solo: cada minuto y al volver a la app (por si pasa la medianoche con la app abierta).
+  // Si el día no ha cambiado no hace nada, así no se redibuja la pantalla mientras escribes.
+  function comprobarCambioDeDia() {
+    var ahora = new Date();
+    if (fechaISO(ahora) === fechaISO(hoy)) return;
+    hoy = ahora;
+    pintarFechaHoy();
+    offsetSemana = 0;
+    renderTodo();
+    if (vistaActual === "prog") renderProg();
+    if (vistaActual === "inicio") renderInicio();
+  }
+  setInterval(comprobarCambioDeDia, 60000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) comprobarCambioDeDia(); });
 
   iniciar();
   (function () {

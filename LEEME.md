@@ -1,34 +1,29 @@
 # LØP · app para ordenador y móvil
 
-## Qué hay en esta carpeta
+Web: https://danisanchezrodriguez98-byte.github.io/lop/
 
+## Qué hay en esta carpeta
 | Archivo | Para qué sirve |
 |---|---|
 | `index.html` | La app: Inicio, Semana, Programación, Biblioteca y Salud |
-| `migrar.html` | Página para cargar en tu cuenta los datos del LØP antiguo (solo se usa una vez) |
-| `js/config.js` | Los dos datos de conexión con Supabase |
-| `js/lop-datos.js` | La conexión con Supabase: cuentas, datos y fotos |
-| `js/lop-editor.js` | Editor de entrenos por pasos, biblioteca de sesiones, mover/copiar días, editar el bloque y previsto vs realizado |
-| `js/lop-fuerza.js` | Fuerza: ejercicios por bloques, catálogo de ejercicios, registro de pesos serie a serie, sugerencia de carga e histórico |
-| `supabase/schema.sql` | Lo que hay que ejecutar una vez en Supabase para crear la base de datos |
+| `js/config.js` | Los dos datos públicos de conexión con Supabase |
+| `js/lop-datos.js` | Conexión con Supabase: cuentas, datos y fotos |
+| `js/lop-intervals.js` | Trae entrenos y bienestar de intervals.icu |
+| `js/lop-reloj.js` | Manda los entrenos de los próximos 7 días a intervals.icu (y de ahí al reloj) |
+| `js/lop-editor.js` | Editor de entrenos por pasos, biblioteca, mover/copiar días, bloque y previsto vs realizado |
+| `js/lop-fuerza.js` | Fuerza: ejercicios por bloques, registro de pesos e histórico |
+| `js/lop-salud.js` | Pestaña Salud: periodos y gráficas |
+| `supabase/schema.sql` | Estructura de la base de datos (ya creada en Supabase) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Lo que permite instalarla en el móvil como una app |
-| `../migracion/` | Copia de tus datos actuales y tus fotos |
 
-## Puesta en marcha (una sola vez)
-
-1. **Supabase → SQL Editor → New query**: pega todo `supabase/schema.sql` y pulsa **Run**.
-2. Pon la Project URL y la clave pública en `js/config.js` (Claude lo hace por ti).
-3. **Publicar**: sube la carpeta `app` a GitHub y conéctala a Vercel (Claude te guía).
-4. Entra en la dirección de Vercel, pulsa **"¿Primera vez? Crear cuenta"** y regístrate.
-5. Abre `/migrar.html`, elige `migracion/lop_export.json`, tu foto de perfil y tu portada, y pulsa **Cargar en mi cuenta**.
-6. Cuando tu amigo haya creado su cuenta, en **Supabase → Authentication → Sign In / Providers** desactiva **"Allow new users to sign up"** para que nadie más pueda registrarse.
+## Publicar
+Se publica sola con GitHub Pages al subir los cambios a la rama `main` del repositorio.
 
 ## Instalarla en el móvil
-
-- **iPhone (Safari)**: abre la dirección → botón Compartir → **Añadir a pantalla de inicio**.
-- **Android (Chrome)**: abre la dirección → menú ⋮ → **Instalar app** o **Añadir a pantalla de inicio**.
+- **iPhone (Safari)**: abre la web → Compartir → **Añadir a pantalla de inicio**.
+- **Android (Chrome)**: abre la web → menú ⋮ → **Instalar app**.
 
 ## Seguridad
-
-- Cada uno solo puede ver y cambiar sus propios datos y fotos (reglas en `schema.sql`).
-- La clave de `config.js` es pública y puede ir en la app. La **service_role / secret key** no debe ponerse nunca en ningún archivo.
+- Cada uno solo puede ver y cambiar sus propios datos (reglas en `schema.sql`).
+- La clave de `config.js` es pública y puede ir en la app. La **service_role / secret key** nunca va en ningún archivo.
+- Este repositorio es público: no subir claves ni datos personales.
