@@ -238,10 +238,7 @@
     grid-template-columns: repeat(7, minmax(0,1fr));
     gap: 8px;
   }
-  @media (max-width: 1100px) {
-    .semana-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  }
-  @media (max-width: 640px) {
+  @media (max-width: 899px) {
     .semana-grid { grid-template-columns: 1fr; }
   }
   .dia-card {
@@ -256,6 +253,37 @@
     box-shadow: var(--shadow);
   }
   .dia-card.hoy { border-color: var(--accent); border-width: 2px; }
+  /* Semana: tarjetas compactas (botones de verdad, nada de enlaces invisibles) */
+  .dia-card.dia-compacta { min-height: 0; gap: 4px; width: 100%; text-align: left; font: inherit; color: var(--text-primary); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .dia-card.dia-compacta:hover { border-color: var(--accent-2); }
+  .dia-card.dia-compacta.hoy:hover { border-color: var(--accent); }
+  .dia-card.dia-compacta:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .dc-titulo { font-weight: 700; font-size: 14px; color: var(--accent); line-height: 1.25; overflow-wrap: anywhere; }
+  .dc-titulo.vacio { color: var(--text-muted); font-weight: 500; }
+  .dc-previsto { font-size: 12px; color: var(--text-secondary); font-family: "IBM Plex Mono", monospace; }
+  .dc-hecho { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+  .dc-hecho.ok { color: var(--good); }
+  .dc-hecho.corto { color: var(--warning); }
+  /* Ventana del día: hoja desde abajo en el móvil, ventana centrada en el ordenador */
+  .sm-sin-scroll, .sm-sin-scroll body { overflow: hidden; }
+  .sm-fondo { position: fixed; inset: 0; z-index: 45; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 24px 12px; opacity: 0; transition: opacity .18s ease; }
+  .sm-fondo.abierto { opacity: 1; }
+  .sm-hoja { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; width: 100%; max-width: 520px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; box-shadow: var(--shadow); overflow: hidden; }
+  .sm-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .sm-cab h3 { margin: 0; font-family: "Space Grotesk", sans-serif; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .sm-hoy { font-size: 11px; font-weight: 700; color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 2px 8px; }
+  .sm-cerrar { flex: none; width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); font-size: 16px; cursor: pointer; }
+  .dia-card.sm-cuerpo { border: none; border-radius: 0; box-shadow: none; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .sm-aviso { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 2; }
+  .sm-aviso-caja { width: 100%; max-width: 320px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow); }
+  .sm-aviso-caja p { margin: 0 0 4px; font-weight: 600; }
+  .sm-aviso-caja button { font: inherit; font-weight: 700; padding: 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: pointer; }
+  .sm-aviso-caja button.principal { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  @media (max-width: 640px) {
+    .sm-fondo { align-items: flex-end; padding: 0; }
+    .sm-hoja { max-width: none; max-height: 92vh; max-height: 92dvh; border-radius: 18px 18px 0 0; border-bottom: none; transform: translateY(100%); transition: transform .22s ease; }
+    .sm-fondo.abierto .sm-hoja { transform: none; }
+  }
   .dia-card .dia-cabecera { display: flex; justify-content: space-between; align-items: baseline; }
   .dia-card .dia-nombre { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-secondary); }
   .dia-card .dia-fecha { font-size: 11px; color: var(--text-muted); }
@@ -1302,21 +1330,186 @@ window.LOP_ARRANCAR = function () {
       ? 'Carga semanal (RPE × min): <b>' + fmtUA(cs.total) + ' UA</b> · ' + cs.dias + (cs.dias === 1 ? ' día' : ' días') + ' con RPE'
       : 'Carga semanal (RPE × min): marca la RPE de cada día para calcularla';
 
+    // Tarjetas compactas: título, previsto y (si lo hay) lo hecho. Al tocarlas se abre la ventana del día.
     var cont = document.getElementById("semana-grid");
     cont.innerHTML = "";
+    var E = window.LOP_EDITOR;
     dias.forEach(function (d, idx) {
       var fecha = fechaISO(d);
       var esHoy = fecha === fechaISO(hoy);
-      var entrenosDia = workouts.filter(function (w) { return w.fecha === fecha; });
       var diaDoc = diasSemana[fecha] || {};
 
-      var card = document.createElement("div");
-      card.className = "dia-card" + (esHoy ? " hoy" : "");
+      var card = document.createElement("button");
+      card.type = "button";
+      card.className = "dia-card dia-compacta" + (esHoy ? " hoy" : "");
 
       var cab = document.createElement("div");
       cab.className = "dia-cabecera";
       cab.innerHTML = '<span class="dia-nombre">' + DIAS_SEMANA[idx] + '</span><span class="dia-fecha">' + formatoCorto(d) + '</span>';
       card.appendChild(cab);
+
+      var titulo = diaDoc.titulo || (diaDoc.ejercicios && diaDoc.ejercicios.length ? "Fuerza" : "");
+      var tit = document.createElement("div");
+      tit.className = "dc-titulo" + (titulo ? "" : " vacio");
+      tit.textContent = titulo || "Sin plan";
+      card.appendChild(tit);
+
+      var numsDia = [];
+      if (diaDoc.km_plan) numsDia.push(fmtKm(diaDoc.km_plan) + " km");
+      if (diaDoc.min_plan) numsDia.push(diaDoc.min_plan + "'");
+      if (diaDoc.tss_plan) numsDia.push("TSS " + diaDoc.tss_plan);
+      if (numsDia.length) {
+        var prev = document.createElement("div");
+        prev.className = "dc-previsto";
+        prev.textContent = numsDia.join(" · ");
+        card.appendChild(prev);
+      }
+
+      var etiqueta = DIAS_SEMANA[idx] + " " + formatoCorto(d) + ". " + (titulo || "Sin plan") + (numsDia.length ? ". Previsto: " + numsDia.join(", ") : "");
+      if (E) {
+        var cpd = E.cumplimiento(fecha, diaDoc, workouts);
+        if (cpd.clase && cpd.clase !== "extra") card.classList.add("c-" + cpd.clase);
+        if (cpd.real && cpd.real.n) {
+          var partes = [];
+          if (cpd.real.km) partes.push(fmtKm(cpd.real.km) + " km");
+          else {
+            var w0 = workouts.filter(function (w) { return w.fecha === fecha; })[0];
+            if (w0 && w0.deporte) partes.push(w0.deporte);
+          }
+          partes.push(cpd.real.min + "'");
+          var hecho = document.createElement("div");
+          hecho.className = "dc-hecho" + (cpd.clase ? " " + cpd.clase : "");
+          hecho.textContent = "✓ " + partes.join(" · ");
+          card.appendChild(hecho);
+          etiqueta += ". Hecho: " + partes.join(", ");
+        }
+        if (cpd.texto) etiqueta += ". " + cpd.texto.split(":")[0];
+      }
+      card.setAttribute("aria-label", etiqueta + ". Toca para abrir.");
+      card.addEventListener("click", function () { abrirDiaSemana(fecha, idx, d); });
+      cont.appendChild(card);
+    });
+
+    // Si la ventana de un día está abierta y no has cambiado nada, se refresca con los datos nuevos.
+    // Si tienes cambios sin guardar, no se toca (así no se pierde lo que estás escribiendo).
+    if (diaAbierto && !diaAbierto.sucio() && !diaAbierto.cuerpo.contains(document.activeElement)) pintarDiaAbierto();
+  }
+
+  // ---------------- VENTANA DEL DÍA (Semana) ----------------
+  var diaAbierto = null; // { fecha, idx, d, fondo, hoja, cuerpo, sucio(), guardar() }
+
+  function abrirDiaSemana(fecha, idx, d) {
+    if (diaAbierto) cerrarDiaSemana();
+    var fondo = document.createElement("div");
+    fondo.className = "sm-fondo";
+    var hoja = document.createElement("div");
+    hoja.className = "sm-hoja";
+    hoja.setAttribute("role", "dialog");
+    hoja.setAttribute("aria-modal", "true");
+    hoja.setAttribute("aria-label", DIAS_SEMANA[idx] + " " + formatoCorto(d));
+
+    var cab = document.createElement("div");
+    cab.className = "sm-cab";
+    var h = document.createElement("h3");
+    h.textContent = DIAS_SEMANA[idx] + " " + formatoCorto(d);
+    if (fecha === fechaISO(hoy)) { var hb = document.createElement("span"); hb.className = "sm-hoy"; hb.textContent = "Hoy"; h.appendChild(hb); }
+    var cerrar = document.createElement("button");
+    cerrar.type = "button";
+    cerrar.className = "sm-cerrar";
+    cerrar.setAttribute("aria-label", "Cerrar");
+    cerrar.textContent = "✕";
+    cerrar.addEventListener("click", function () { pedirCerrarDia(); });
+    cab.appendChild(h);
+    cab.appendChild(cerrar);
+
+    var cuerpo = document.createElement("div");
+    cuerpo.className = "dia-card sm-cuerpo";
+
+    hoja.appendChild(cab);
+    hoja.appendChild(cuerpo);
+    fondo.appendChild(hoja);
+    fondo.addEventListener("click", function (e) { if (e.target === fondo) pedirCerrarDia(); });
+    document.body.appendChild(fondo);
+    document.documentElement.classList.add("sm-sin-scroll");
+
+    diaAbierto = { fecha: fecha, idx: idx, d: d, fondo: fondo, hoja: hoja, cuerpo: cuerpo, sucio: function () { return false; }, guardar: null };
+    pintarDiaAbierto();
+    requestAnimationFrame(function () { fondo.classList.add("abierto"); });
+    try { cerrar.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  function pintarDiaAbierto() {
+    if (!diaAbierto) return;
+    var a = diaAbierto;
+    var scroll = a.cuerpo.scrollTop;
+    a.cuerpo.innerHTML = "";
+    var ctl = construirDetalleDia(a.fecha, a.cuerpo);
+    a.sucio = ctl.sucio;
+    a.guardar = ctl.guardar;
+    a.cuerpo.querySelectorAll("textarea").forEach(function (ta) {
+      autoAjustar(ta);
+      ta.addEventListener("input", function () { autoAjustar(ta); });
+    });
+    a.cuerpo.scrollTop = scroll;
+  }
+
+  function cerrarDiaSemana() {
+    if (!diaAbierto) return;
+    var f = diaAbierto.fondo;
+    diaAbierto = null;
+    if (f && f.parentNode) f.parentNode.removeChild(f);
+    document.documentElement.classList.remove("sm-sin-scroll");
+  }
+
+  // Cierra la ventana; si hay cambios sin guardar, pregunta antes. "despues" se ejecuta al cerrarse.
+  function pedirCerrarDia(despues) {
+    if (!diaAbierto) return;
+    var fin = function () { cerrarDiaSemana(); if (despues) despues(); };
+    if (!diaAbierto.sucio()) { fin(); return; }
+    if (diaAbierto.hoja.querySelector(".sm-aviso")) return;
+    var aviso = document.createElement("div");
+    aviso.className = "sm-aviso";
+    var caja = document.createElement("div");
+    caja.className = "sm-aviso-caja";
+    caja.setAttribute("role", "alertdialog");
+    var p = document.createElement("p");
+    p.textContent = "Tienes cambios sin guardar.";
+    caja.appendChild(p);
+    function boton(texto, clase, accion) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = texto;
+      if (clase) b.className = clase;
+      b.addEventListener("click", accion);
+      caja.appendChild(b);
+      return b;
+    }
+    var bGuardar = boton("Guardar", "principal", function () {
+      bGuardar.disabled = true;
+      diaAbierto.guardar().then(fin).catch(function () {
+        bGuardar.disabled = false;
+        p.textContent = "No se pudo guardar. Inténtalo otra vez.";
+      });
+    });
+    boton("Descartar cambios", "", fin);
+    boton("Seguir editando", "", function () { aviso.parentNode.removeChild(aviso); });
+    aviso.appendChild(caja);
+    diaAbierto.hoja.appendChild(aviso);
+    try { bGuardar.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || !diaAbierto) return;
+    if (document.querySelector(".lpe-fondo")) return; // hay otra ventana (editor, pesos) encima: se cierra esa primero
+    var av = diaAbierto.hoja.querySelector(".sm-aviso");
+    if (av) { av.parentNode.removeChild(av); return; }
+    pedirCerrarDia();
+  });
+
+  // Contenido completo de un día (lo que antes iba en la tarjeta). Devuelve { sucio(), guardar() }.
+  function construirDetalleDia(fecha, card) {
+    var entrenosDia = workouts.filter(function (w) { return w.fecha === fecha; });
+    var diaDoc = diasSemana[fecha] || {};
 
       if (entrenosDia.length) {
         entrenosDia.forEach(function (w) {
@@ -1343,8 +1536,16 @@ window.LOP_ARRANCAR = function () {
             if (w.feedback_ia) {
               var enlaceNota = document.createElement("a");
               enlaceNota.className = "enlace-nota";
-              enlaceNota.href = "#feedback-" + slugDoc(w.fecha, w.deporte);
+              var idNota = "feedback-" + slugDoc(w.fecha, w.deporte);
+              enlaceNota.href = "#" + idNota;
               enlaceNota.textContent = "Nota del coach ->";
+              enlaceNota.addEventListener("click", function (e) {
+                e.preventDefault();
+                pedirCerrarDia(function () {
+                  var dest = document.getElementById(idNota);
+                  if (dest) dest.scrollIntoView({ behavior: "smooth", block: "start" });
+                });
+              });
               caja.appendChild(enlaceNota);
             }
 
@@ -1374,7 +1575,6 @@ window.LOP_ARRANCAR = function () {
       if (E) {
         var cpd = E.cumplimiento(fecha, diaDoc, workouts);
         if (cpd.clase && cpd.clase !== "extra") {
-          card.classList.add("c-" + cpd.clase);
           var cdl = document.createElement("span"); cdl.className = "lpe-cumpl " + cpd.clase; cdl.textContent = cpd.texto.split(":")[0];
           card.appendChild(cdl);
         }
@@ -1488,9 +1688,15 @@ window.LOP_ARRANCAR = function () {
       msg.className = "guardado-msg";
       card.appendChild(msg);
 
-      guardarBtn.addEventListener("click", function () {
-        if (!db) return;
-        guardarBtn.disabled = true;
+      // Valores con los que se abrió, para saber si hay cambios sin guardar
+      var inicial = { titulo: inTitulo.value, plan: taPlan.value, sens: taSens.value, rpe: String(valActual) };
+      function sucio() {
+        return inTitulo.value !== inicial.titulo || taPlan.value !== inicial.plan ||
+          taSens.value !== inicial.sens || (valRow.dataset.valor || "0") !== inicial.rpe;
+      }
+
+      function guardar() {
+        if (!db) return Promise.reject(new Error("sin conexión"));
         var datos = {
           fecha: fecha,
           titulo: inTitulo.value,
@@ -1500,13 +1706,21 @@ window.LOP_ARRANCAR = function () {
           actualizado_en: new Date().toISOString()
         };
         // se fusiona con lo que ya hay (km, minutos, TSS, tipo y pasos previstos no se pierden)
-        db.doc("dias/" + fecha).get().then(function (snap) {
+        return db.doc("dias/" + fecha).get().then(function (snap) {
           var previo = snap && snap.exists ? (snap.data() || {}) : {};
           return db.doc("dias/" + fecha).set(Object.assign({}, previo, datos));
         }).then(function () {
+          inicial = { titulo: datos.titulo, plan: datos.plan_texto, sens: datos.sensaciones_texto, rpe: String(datos.rpe) };
+        });
+      }
+
+      guardarBtn.addEventListener("click", function () {
+        if (!db) return;
+        guardarBtn.disabled = true;
+        msg.style.color = "";
+        guardar().then(function () {
           msg.textContent = "Guardado";
-          guardarBtn.disabled = false;
-          setTimeout(function () { msg.textContent = ""; }, 2500);
+          cerrarDiaSemana();
         }).catch(function () {
           msg.textContent = "No se pudo guardar";
           msg.style.color = "var(--critical)";
@@ -1514,12 +1728,7 @@ window.LOP_ARRANCAR = function () {
         });
       });
 
-      cont.appendChild(card);
-      card.querySelectorAll("textarea").forEach(function (ta) {
-        autoAjustar(ta);
-        ta.addEventListener("input", function () { autoAjustar(ta); });
-      });
-    });
+    return { sucio: sucio, guardar: guardar };
   }
 
   // El textarea crece con su contenido: se lee entero sin hacer scroll dentro
