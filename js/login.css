@@ -1,0 +1,13 @@
+.login{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg,#0a0e0c);font-family:"Public Sans",system-ui,sans-serif;color:var(--text-primary,#eef3ee)}
+.login-caja{width:100%;max-width:360px;display:flex;flex-direction:column;gap:8px;background:var(--surface,#121712);border:1px solid var(--border,#262d27);border-radius:18px;padding:26px 22px}
+.login-marca{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:34px;letter-spacing:-.01em}
+.login-marca span{color:var(--accent,#ff6b5b)}
+.login-sub{margin:0 0 10px;color:var(--text-secondary,#9aa79f);font-size:14px}
+.login label{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted,#66716a);margin-top:4px}
+.login input{font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--border,#262d27);background:var(--bg,#0a0e0c);color:var(--text-primary,#eef3ee)}
+.login input:focus{outline:none;border-color:var(--accent-2,#4da3ff)}
+.login-btn{margin-top:10px;border:none;border-radius:999px;padding:11px;font:inherit;font-weight:700;background:var(--accent,#ff6b5b);color:var(--accent-ink,#150705);cursor:pointer}
+.login-btn[disabled]{opacity:.6}
+.login-alt{background:none;border:none;color:var(--accent-2,#4da3ff);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:6px}
+.login-msg{margin:4px 0 0;font-size:13px;color:var(--text-secondary,#9aa79f);min-height:1em}
+.login-msg.error{color:var(--critical,#ff6b6b)}

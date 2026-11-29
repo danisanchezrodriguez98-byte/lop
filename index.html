@@ -1,0 +1,2604 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0e0c">
+<script id="tema-inicial">
+/* LØP · modo claro/oscuro. Modos: auto (sigue al móvil/ordenador), claro, oscuro. Se guarda en este dispositivo. */
+(function () {
+  var CLAVE = "lop-tema", mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+  function leer() { try { var v = localStorage.getItem(CLAVE); return (v === "claro" || v === "oscuro") ? v : "auto"; } catch (e) { return "auto"; } }
+  function aplicar(modo) {
+    var real = modo === "auto" ? ((mq && mq.matches) ? "claro" : "oscuro") : modo;
+    var r = document.documentElement;
+    r.setAttribute("data-tema", real);
+    r.setAttribute("data-tema-modo", modo);
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute("content", real === "claro" ? "#f4f6f3" : "#0a0e0c");
+    var b = document.getElementById("btn-tema");
+    if (b) {
+      var info = { auto: ["\uD83C\uDF13", "Automático (como el dispositivo)"], claro: ["\u2600\uFE0F", "Modo claro"], oscuro: ["\uD83C\uDF19", "Modo oscuro"] }[modo];
+      b.textContent = info[0];
+      b.title = "Tema: " + info[1] + ". Toca para cambiar.";
+      b.setAttribute("aria-label", "Tema: " + info[1] + ". Toca para cambiar.");
+    }
+  }
+  window.LOP_TEMA = {
+    modo: leer,
+    siguiente: function () {
+      var orden = ["auto", "claro", "oscuro"], ahora = leer();
+      var nuevo = orden[(orden.indexOf(ahora) + 1) % orden.length];
+      try { localStorage.setItem(CLAVE, nuevo); } catch (e) {}
+      aplicar(nuevo);
+      return nuevo;
+    },
+    aplicar: function () { aplicar(leer()); }
+  };
+  aplicar(leer());
+  if (mq) { var f = function () { if (leer() === "auto") aplicar("auto"); }; mq.addEventListener ? mq.addEventListener("change", f) : mq.addListener && mq.addListener(f); }
+  window.addEventListener("storage", function (e) { if (e.key === CLAVE) aplicar(leer()); });
+  document.addEventListener("DOMContentLoaded", function () {
+    aplicar(leer());
+    var b = document.getElementById("btn-tema");
+    if (b) b.addEventListener("click", function () { window.LOP_TEMA.siguiente(); });
+  });
+})();
+</script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LØP">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/lop-datos.js"></script>
+<script src="js/lop-intervals.js"></script>
+<script src="js/lop-salud.js"></script>
+<script src="js/lop-editor.js"></script>
+<script src="js/lop-fuerza.js"></script>
+<script src="js/lop-reloj.js"></script>
+<link rel="stylesheet" href="js/login.css">
+<style id="ajuste-movil">html,body{overflow-x:hidden;touch-action:manipulation}@media (max-width:640px){#tabla-historico{min-width:0;width:100%;font-size:12px}#tabla-historico th,#tabla-historico td{padding:8px 5px}#tabla-historico th:nth-child(6),#tabla-historico td:nth-child(6){display:none}#tabla-historico .ir-strava{font-size:0}#tabla-historico .ir-strava::after{content:"\2197";font-size:16px}}</style></head>
+<body>
+<div id="pantalla-login" class="login" hidden>
+  <form class="login-caja" id="login-form">
+    <div class="login-marca">LØP<span>.</span></div>
+    <p class="login-sub">Tu plan, tus entrenos y tus sensaciones.</p>
+    <label for="login-email">Email</label>
+    <input type="email" id="login-email" autocomplete="email" required>
+    <label for="login-pass">Contraseña</label>
+    <input type="password" id="login-pass" autocomplete="current-password" minlength="6" required>
+    <label for="login-nombre" id="login-nombre-lbl" hidden>Tu nombre</label>
+    <input type="text" id="login-nombre" autocomplete="name" hidden>
+    <button type="submit" class="login-btn" id="login-btn">Entrar</button>
+    <button type="button" class="login-alt" id="login-modo">¿Primera vez? Crear cuenta</button>
+    <p class="login-msg" id="login-msg" aria-live="polite"></p>
+  </form>
+</div>
+<title>LØP</title>
+<meta name="description" content="Registro semanal, notas del coach y evolución de tus entrenos de trail.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a0e0c;
+    --surface: #121712;
+    --surface-2: #171d17;
+    --border: #262d27;
+    --text-primary: #eef3ee;
+    --text-secondary: #9aa79f;
+    --text-muted: #66716a;
+    --accent: #ff6b5b;
+    --accent-ink: #150705;
+    --accent-soft: #331714;
+    --accent-2: #4da3ff;
+    --accent-2-soft: #10233a;
+    --slate: #7fb0cf;
+    --slate-soft: #16232c;
+    --good: #34d17a;
+    --warning: #f5a623;
+    --critical: #ff6b6b;
+    --grid: #1d2420;
+    --shadow: 0 1px 2px rgba(0,0,0,0.35), 0 10px 30px rgba(0,0,0,0.4);
+    --piscina: #5fd3e6;
+  }
+  /* ===== Modo claro ===== */
+  :root[data-tema="claro"] {
+    color-scheme: light;
+    --bg: #f4f6f3;
+    --surface: #ffffff;
+    --surface-2: #eef2ee;
+    --border: #d6ddd7;
+    --text-primary: #141a16;
+    --text-secondary: #4d5952;
+    --text-muted: #6f7a73;
+    --accent: #e0483a;
+    --accent-ink: #ffffff;
+    --accent-soft: #fde4e0;
+    --accent-2: #1f6fd1;
+    --accent-2-soft: #e2edfb;
+    --slate: #3c7297;
+    --slate-soft: #e3edf3;
+    --good: #16924d;
+    --warning: #b87400;
+    --critical: #d63434;
+    --grid: #e4e9e5;
+    --shadow: 0 1px 2px rgba(20,30,25,0.06), 0 8px 24px rgba(20,30,25,0.08);
+    --piscina: #0b8799;
+  }
+  .btn-tema {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    border-radius: 999px;
+    width: 34px;
+    height: 30px;
+    padding: 0;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn-tema:hover { border-color: var(--accent-2); }
+  .btn-tema:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 20px 48px;
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+  h1, h2, h3 { font-family: "Space Grotesk", ui-sans-serif, sans-serif; text-wrap: balance; margin: 0; }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+  header.top {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 22px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  header.top::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 3px;
+    width: 64px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  }
+  .marca { display: flex; flex-direction: column; gap: 3px; }
+  .logotipo {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .logotipo .punto { color: var(--accent); }
+  header.top .fecha-hoy { color: var(--text-secondary); font-size: 13px; }
+  .estado-conexion {
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 3px 10px;
+    white-space: nowrap;
+  }
+  .cab-usuario { display: flex; align-items: center; gap: 8px; }
+  .estado-conexion.demo { color: var(--accent-2); border-color: var(--accent-2); }
+
+  section { margin-bottom: 28px; }
+  .seccion-titulo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .seccion-titulo h2 { font-size: 16px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+
+  /* Semana */
+  .nav-semana { display: flex; align-items: center; gap: 8px; }
+  .nav-semana button {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    border-radius: 10px;
+    padding: 5px 11px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .nav-semana button:hover { border-color: var(--accent); color: var(--accent); }
+  .nav-semana .rango { font-size: 12px; color: var(--text-secondary); min-width: 128px; text-align: center; }
+
+  .semana-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0,1fr));
+    gap: 8px;
+  }
+  @media (max-width: 1100px) {
+    .semana-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  }
+  @media (max-width: 640px) {
+    .semana-grid { grid-template-columns: 1fr; }
+  }
+  .dia-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 150px;
+    box-shadow: var(--shadow);
+  }
+  .dia-card.hoy { border-color: var(--accent); border-width: 2px; }
+  .dia-card .dia-cabecera { display: flex; justify-content: space-between; align-items: baseline; }
+  .dia-card .dia-nombre { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-secondary); }
+  .dia-card .dia-fecha { font-size: 11px; color: var(--text-muted); }
+  .badge-deporte {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 8px;
+    margin: 2px 4px 0 0;
+  }
+  .badge-carrera { background: var(--accent); color: var(--accent-ink); }
+  .badge-senderismo { background: var(--accent-2-soft); color: var(--accent-2); }
+  .badge-entrenamiento { background: var(--slate-soft); color: var(--slate); }
+  .dia-card .resumen-entreno { font-size: 12px; color: var(--text-secondary); }
+  .dia-card textarea {
+    width: 100%;
+    resize: vertical;
+    min-height: 40px;
+    overflow: hidden;
+    font: inherit;
+    font-size: 13.5px;
+    line-height: 1.45;
+    padding: 6px 8px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-primary);
+  }
+  .dia-card label.campo-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-top: 2px; }
+  .dia-card input.input-titulo {
+    width: 100%;
+    font: inherit;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--accent);
+    padding: 6px 8px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .dia-card input.input-titulo::placeholder { color: var(--text-muted); font-weight: 400; }
+  .valoracion-row { display: flex; gap: 4px; }
+  .valoracion-row button {
+    flex: 1;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-radius: 8px;
+    padding: 3px 0;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .valoracion-row button.activo { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .valoracion-row.rpe-row { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 4px; }
+  .rpe-info { font-size: 11px; color: var(--text-secondary); min-height: 14px; }
+  .rpe-info b { color: var(--text); font-weight: 700; }
+  .carga-semana { font-size: 12px; color: var(--text-secondary); margin: -4px 0 10px; }
+  .carga-semana b { color: var(--accent); font-weight: 700; }
+  #stats-grid-semana { grid-template-columns: repeat(5, minmax(0,1fr)); }
+  @media (max-width: 900px) {
+    #stats-grid-semana { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    #stats-grid-semana .stat-tile:last-child { grid-column: 1 / -1; }
+  }
+  .dia-card .guardar-btn {
+    margin-top: 2px;
+    border: none;
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-radius: 999px;
+    padding: 7px 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+  }
+  .dia-card .guardar-btn:disabled { opacity: 0.55; cursor: default; }
+  .guardado-msg { font-size: 10px; color: var(--good); height: 12px; }
+  .entreno-caja {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 1px 0 3px 0;
+  }
+  .enlace-nota {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--slate);
+    text-decoration: none;
+    background: var(--slate-soft);
+    padding: 2px 8px;
+    border-radius: 20px;
+  }
+  .enlace-nota:hover { text-decoration: underline; }
+  .enlace-strava {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent-2);
+    text-decoration: none;
+  }
+  .enlace-strava:hover { text-decoration: underline; }
+
+  /* Feedback del coach */
+  .feedback-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 760px) {
+    .feedback-grid { grid-template-columns: 1fr; }
+  }
+  .feedback-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent-2);
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    scroll-margin-top: 16px;
+  }
+  .feedback-card .feedback-cabecera {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .feedback-card .feedback-fecha {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .feedback-card .feedback-stats {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .feedback-card .feedback-texto {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text-primary);
+    margin: 0;
+    max-width: 62ch;
+  }
+  .feedback-vacio { color: var(--text-muted); font-size: 13px; }
+  .feedback-rango { font-size: 12px; color: var(--text-secondary); }
+  .resumen-subtitulo {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0 0 8px;
+  }
+
+  /* Resumen stats */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 10px;
+  }
+  @media (max-width: 640px) {
+    .stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  }
+  .stat-tile {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: var(--shadow);
+  }
+  .stat-tile .valor { font-size: 22px; font-weight: 600; }
+  .stat-tile .etiqueta { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px; }
+
+  /* Graficas */
+  .graficas-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 760px) {
+    .graficas-grid { grid-template-columns: 1fr; }
+  }
+  .grafica-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: var(--shadow);
+    overflow-x: auto;
+  }
+  .grafica-card h3 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 10px; }
+  .grafica-card svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .grafica-tick { font-size: 9px; fill: var(--text-muted); font-family: "IBM Plex Mono", monospace; }
+  .grafica-tooltip {
+    position: fixed;
+    pointer-events: none;
+    background: var(--text-primary);
+    color: var(--bg);
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transform: translate(-50%, -130%);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.1s;
+    z-index: 20;
+  }
+
+  /* Tabla historico */
+  .hist-buscar { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
+  .hist-buscar label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .hist-buscar input { font: inherit; font-size: 16px; text-transform: none; letter-spacing: 0; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); width: 190px; max-width: 100%; }
+  .hist-buscar #hist-km { width: 110px; }
+  .hist-buscar input:focus { outline: none; border-color: var(--accent-2); }
+  .hist-pag { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .hist-pag-txt { font-size: 12px; color: var(--text-secondary); }
+  .hist-pag .btn-sec[disabled] { opacity: .4; cursor: default; }
+  .hist-vacio td { color: var(--text-muted); text-align: center; padding: 18px; white-space: normal; }
+  .filtros { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .filtros button {
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--text-primary);
+  }
+  .filtros button.activo { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .tabla-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    overflow-x: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 620px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th { color: var(--text-secondary); font-weight: 600; cursor: pointer; user-select: none; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; }
+  th:hover { color: var(--accent); }
+  tr.fila-strava { position: relative; cursor: pointer; }
+  tr.fila-strava:hover td { background: var(--surface-2); }
+  .fila-link { color: inherit; text-decoration: none; }
+  .fila-link:focus-visible { outline: none; }
+  tr.fila-strava:has(.fila-link:focus-visible) td { background: var(--surface-2); box-shadow: inset 0 0 0 0 transparent; }
+  tr.fila-strava:has(.fila-link:focus-visible) { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  th.col-strava { cursor: default; }
+  .ir-strava { font-size: 11px; font-weight: 600; color: var(--accent-2); white-space: nowrap; }
+  tr.fila-strava:hover .ir-strava { text-decoration: underline; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  td.num, th.num { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: none; }
+
+  footer.nota {
+    margin-top: 8px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+
+  /* ---------- Pestañas ---------- */
+  .tabs { display: flex; gap: 6px; margin: -6px 0 22px; flex-wrap: wrap; }
+  .tabs button {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-radius: 999px;
+    padding: 7px 16px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tabs button:hover { color: var(--text-primary); border-color: var(--text-muted); }
+  .tabs button.activo { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
+  .tabs button:focus-visible, .btn-sec:focus-visible, .sem summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+
+  /* ---------- Programación ---------- */
+  .prog-sub { color: var(--text-secondary); font-size: 13px; margin: -4px 0 12px; max-width: 70ch; }
+  .leyenda { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+  .leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .sw-km { background: var(--accent-2); }
+  .sw-tss { background: var(--accent); }
+  .sw-real { height: 3px; width: 14px; background: var(--text-primary); border-radius: 2px; }
+  .grafica-scroll { overflow-x: auto; }
+  .grafica-scroll svg { min-width: 560px; }
+  .g-fase { font-size: 10.5px; fill: var(--text-secondary); font-family: "Public Sans", system-ui, sans-serif; font-weight: 600; letter-spacing: 0.02em; }
+  .g-sem { font-size: 10px; fill: var(--text-secondary); font-family: "IBM Plex Mono", monospace; }
+  .g-sem.hoy { fill: var(--accent); font-weight: 600; }
+  .g-flag { font-size: 10px; fill: var(--text-primary); font-family: "IBM Plex Mono", monospace; font-weight: 600; }
+
+  .btn-sec {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    border-radius: 10px;
+    padding: 5px 12px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-sec:hover { border-color: var(--accent-2); color: var(--accent-2); }
+
+  .semanas-lista { display: flex; flex-direction: column; gap: 8px; }
+  .sem {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+  .sem.hoy { border-color: var(--accent); }
+  .sem summary {
+    list-style: none;
+    cursor: pointer;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+  }
+  .sem summary::-webkit-details-marker { display: none; }
+  .sem-num { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 18px; }
+  .sem.hoy .sem-num { color: var(--accent); }
+  .sem-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+  .sem-fechas { font-size: 13px; font-weight: 600; }
+  .sem-fase { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+  .sem-totales { font-size: 12px; color: var(--text-secondary); text-align: right; white-space: nowrap; }
+  .sem-totales b { color: var(--text-primary); font-weight: 600; }
+  .sem-dias { border-top: 1px solid var(--border); display: flex; flex-direction: column; }
+  .fila-dia {
+    display: grid;
+    grid-template-columns: 62px 92px minmax(0, 1fr) 150px;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--grid);
+    align-items: start;
+  }
+  .fila-dia:last-child { border-bottom: none; }
+  .fila-dia.hoy { background: var(--accent-soft); }
+  .fd-fecha { font-size: 12px; color: var(--text-secondary); line-height: 1.3; }
+  .fd-fecha b { display: block; color: var(--text-primary); font-size: 13px; }
+  .fd-cuerpo { min-width: 0; }
+  .fd-cuerpo strong { display: block; font-size: 14px; margin-bottom: 3px; }
+  .fd-cuerpo p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); white-space: pre-line; max-width: 75ch; }
+  .fd-num { font-size: 12px; color: var(--text-secondary); text-align: right; line-height: 1.5; }
+  .chip-tipo {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 8px;
+    justify-self: start;
+    border: 1px solid transparent;
+  }
+  .t-descanso { color: var(--text-muted); border-color: var(--border); }
+  .t-rodaje { background: var(--slate-soft); color: var(--slate); }
+  .t-calidad { background: var(--accent-soft); color: var(--accent); }
+  .t-tirada { background: var(--accent-2-soft); color: var(--accent-2); }
+  .t-fuerza { background: var(--surface-2); color: var(--text-primary); border-color: var(--border); }
+  .t-monte { color: var(--slate); border-color: var(--slate); }
+  .t-carrera { background: var(--accent); color: var(--accent-ink); }
+  @media (max-width: 640px) {
+    .fila-dia { grid-template-columns: 54px minmax(0, 1fr); }
+    .fila-dia .chip-tipo { grid-column: 2; grid-row: 1; }
+    .fila-dia .fd-cuerpo { grid-column: 1 / -1; }
+    .fila-dia .fd-num { grid-column: 1 / -1; text-align: left; }
+    .sem summary { grid-template-columns: 36px minmax(0, 1fr); }
+    .sem-totales { grid-column: 2; text-align: left; }
+  }
+
+
+  /* ---------- Inicio / perfil ---------- */
+  .perfil-hero { border-radius: 16px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
+  .ph-portada {
+    position: relative; height: clamp(120px, 22vw, 230px);
+    background-color: var(--surface-2);
+    background-image:
+      radial-gradient(120% 140% at 0% 100%, var(--accent-soft) 0%, transparent 55%),
+      radial-gradient(90% 120% at 100% 0%, var(--accent-2-soft) 0%, transparent 60%),
+      repeating-radial-gradient(circle at 70% 120%, transparent 0 18px, var(--border) 18px 19px);
+    background-size: cover; background-position: center;
+  }
+  .ph-portada-acc { position: absolute; right: 12px; top: 12px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .ajustando { cursor: grab; touch-action: none; user-select: none; outline: 2px dashed var(--accent-2); outline-offset: -2px; }
+  .ajustando.arrastrando { cursor: grabbing; }
+  .ph-foto.ajustando { outline-offset: 2px; }
+  .ph-encuadre { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--accent-2); border-radius: 12px; background: var(--accent-2-soft); }
+  .ph-enc-txt { font-size: 13px; font-weight: 600; }
+  .ph-zoom { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+  .ph-zoom input { width: 120px; accent-color: var(--accent-2); }
+  .ph-enc-acc { display: flex; gap: 8px; margin-left: auto; }
+  .ph-acciones { display: flex; gap: 16px; flex-wrap: wrap; }
+  .ph-portada-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer;
+    background: var(--bg); color: var(--text-primary); font: inherit; font-size: 12px; font-weight: 600; opacity: 0.92;
+  }
+  .ph-portada-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .ph-portada-btn:focus-visible, .ph-editar:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .ph-portada-btn[disabled] { opacity: 0.6; cursor: progress; }
+  .ph-cuerpo { padding: 0 20px 20px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; }
+  .ph-cuerpo > .ph-foto-wrap { grid-column: 1; grid-row: 1; margin-top: -56px; justify-self: start; }
+  .ph-cuerpo > .ph-datos { grid-column: 2; grid-row: 1; align-self: end; padding-top: 12px; }
+  .ph-cuerpo > .ph-nombre, .ph-cuerpo > .ph-lema, .ph-cuerpo > .ph-bio-zona, .ph-cuerpo > .ph-foto-msg { grid-column: 1 / -1; }
+  @media (max-width: 760px) {
+    .ph-cuerpo { grid-template-columns: minmax(0, 1fr); }
+    .ph-cuerpo > .ph-datos { grid-column: 1; grid-row: auto; order: 5; margin-top: 16px; padding-top: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ph-cuerpo > .ph-foto-msg { order: 6; }
+  }
+  .ph-foto {
+    display: block; width: 112px; height: 112px; border-radius: 50%;
+    background-repeat: no-repeat; background-size: cover; background-position: center;
+    border: 4px solid var(--surface);
+    box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px var(--accent-2);
+    background-color: var(--surface-2);
+  }
+  @media (max-width: 560px) {
+    .ph-foto { width: 84px; height: 84px; }
+    .ph-cuerpo > .ph-foto-wrap { margin-top: -42px; }
+  }
+  .ph-foto-wrap { position: relative; flex: none; }
+  .ph-foto-btn {
+    position: absolute; right: 0; bottom: 0; width: 32px; height: 32px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    background: var(--text-primary); color: var(--bg); border: 3px solid var(--surface); padding: 0;
+  }
+  .ph-foto-btn:hover { background: var(--accent); color: var(--accent-ink); }
+  .ph-foto-btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .ph-foto-btn[disabled] { opacity: 0.6; cursor: progress; }
+  .ph-nombre { font-size: clamp(26px, 5vw, 34px); font-weight: 700; letter-spacing: -0.01em; margin-top: 12px; }
+  .ph-lema { margin: 2px 0 0; color: var(--text-primary); font-size: 15px; font-weight: 500; }
+  .ph-bio-zona { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .ph-bio { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.55; white-space: pre-line; max-width: 65ch; }
+  .ph-bio:empty { display: none; }
+  .ph-editar { background: none; border: none; padding: 0; color: var(--accent-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .ph-editar:hover { text-decoration: underline; }
+  .ph-bio-form { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 640px; }
+  .ph-bio-form label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-top: 4px; }
+  .ph-bio-form input, .ph-bio-form textarea {
+    width: 100%; font: inherit; font-size: 14px; line-height: 1.5; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text-primary); resize: vertical;
+  }
+  .ph-bio-form input:focus, .ph-bio-form textarea:focus { outline: none; border-color: var(--accent-2); }
+  .ph-bio-acc { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+  .ph-cont { font-size: 11px; color: var(--text-muted); margin-right: auto; }
+  .btn-prim { border: none; background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 6px 14px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .btn-prim[disabled] { opacity: 0.6; cursor: progress; }
+  .ph-foto-msg { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); }
+  .ph-foto-msg:empty { display: none; }
+  .ph-foto-msg.error { color: var(--critical); }
+  .ph-datos { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 4px; }
+  .dato { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; min-width: 96px; }
+  .dato .etq { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+  .dato .val { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 600; margin-top: 2px; }
+  .dato .val small { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+
+  .objetivos-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+  @media (max-width: 700px) { .objetivos-grid { grid-template-columns: 1fr; } }
+  .obj-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .obj-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .obj-dist { font-family: "Space Grotesk", sans-serif; font-size: 34px; font-weight: 700; line-height: 1; color: var(--accent); }
+  .obj-cuenta { font-size: 12px; color: var(--text-secondary); text-align: right; }
+  .obj-cuenta b { display: block; font-family: "IBM Plex Mono", monospace; font-size: 22px; color: var(--text-primary); }
+  .obj-nombre { font-size: 16px; font-weight: 700; }
+  .obj-meta { font-size: 12px; color: var(--text-secondary); }
+  .obj-fila { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .obj-fila div { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .obj-fila b { display: block; font-family: "IBM Plex Mono", monospace; font-size: 15px; color: var(--text-primary); text-transform: none; letter-spacing: 0; margin-top: 2px; }
+
+  .bloque-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+  .bloque-card p { margin: 0; font-size: 14px; line-height: 1.55; max-width: 70ch; }
+  .fases-barra { display: flex; gap: 3px; }
+  .fase-seg { min-width: 0; }
+  .fase-seg i { display: block; height: 8px; border-radius: 4px; background: var(--accent-2); }
+  .fase-seg.f1 i { opacity: 0.35; } .fase-seg.f2 i { opacity: 0.55; } .fase-seg.f3 i { opacity: 1; } .fase-seg.f4 i { opacity: 0.35; } .fase-seg.f5 i { background: var(--accent); } .fase-seg.f6 i { background: var(--accent); opacity: 0.5; }
+  .fase-seg span { display: block; font-size: 11px; color: var(--text-secondary); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fase-seg small { display: block; font-size: 10px; color: var(--text-muted); font-family: "IBM Plex Mono", monospace; }
+  .estructura { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 6px; }
+  @media (max-width: 560px) { .estructura { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+  .est-dia { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+  .est-dia b { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .est-dia span { font-size: 12.5px; font-weight: 600; }
+
+  .dos-col { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+  @media (max-width: 760px) { .dos-col { grid-template-columns: 1fr; } }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; min-width: 0; }
+  .panel h3 { font-size: 13px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 12px; }
+  .panel .nota-pie { font-size: 12px; color: var(--text-muted); margin: 12px 0 0; line-height: 1.5; }
+  .tabla-ritmos { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; }
+  .tabla-ritmos th { cursor: default; padding: 6px 8px 6px 0; }
+  .tabla-ritmos td { padding: 8px 8px 8px 0; white-space: normal; vertical-align: top; }
+  .tabla-ritmos td.num { white-space: nowrap; }
+  .tabla-ritmos .clave { font-family: "IBM Plex Mono", monospace; font-weight: 600; color: var(--accent-2); margin-right: 6px; }
+  .tabla-ritmos .sub { display: block; font-size: 11px; color: var(--text-muted); }
+  .tabla-ritmos td.obj { color: var(--text-primary); font-weight: 600; }
+  .tabla-ritmos td.arr { color: var(--text-secondary); }
+  .zona { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--grid); }
+  .zona:last-of-type { border-bottom: none; }
+  .zona .zt { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: 13px; }
+  .zona .zn { font-size: 13px; font-weight: 600; }
+  .zona .zr { font-family: "IBM Plex Mono", monospace; font-size: 13px; text-align: right; }
+  .zona .zu { grid-column: 2 / -1; font-size: 12px; color: var(--text-secondary); }
+  .zona .zbar { grid-column: 2 / -1; height: 6px; border-radius: 3px; background: var(--grid); position: relative; }
+  .zona .zbar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+  .marcas { display: flex; gap: 10px; flex-wrap: wrap; }
+  .marca-pb { flex: 1 1 140px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  .marca-pb .mp { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .marca-pb .mt { font-family: "IBM Plex Mono", monospace; font-size: 26px; font-weight: 600; margin: 2px 0; }
+  .marca-pb .md { font-size: 12px; color: var(--text-secondary); }
+  .temporada { display: flex; flex-direction: column; }
+  .temp-fila { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 10px; padding: 9px 0; border-bottom: 1px solid var(--grid); }
+  .temp-fila:last-child { border-bottom: none; }
+  .temp-fila b { font-size: 13.5px; }
+  .temp-fila .tf { font-size: 11px; color: var(--text-muted); }
+  .temp-fila .tt { font-family: "IBM Plex Mono", monospace; font-size: 13px; text-align: right; }
+  .temp-fila .td { font-size: 12px; color: var(--text-secondary); }
+
+  [hidden] { display: none !important; }
+</style>
+
+<header class="top">
+  <div class="marca">
+    <h1 class="logotipo">LØP<span class="punto">.</span></h1>
+    <div class="fecha-hoy" id="fecha-hoy-txt"></div>
+  </div>
+  <div class="cab-usuario">
+    <span class="estado-conexion" id="estado-conexion">conectando…</span>
+    <button type="button" class="btn-tema" id="btn-tema" title="Cambiar tema" aria-label="Cambiar tema">🌓</button>
+    <button type="button" class="btn-sec" id="btn-salir">Salir</button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Vistas">
+  <button type="button" id="tab-inicio" class="activo" data-vista="inicio" role="tab" aria-selected="true">Inicio</button>
+  <button type="button" id="tab-semana" data-vista="semana" role="tab" aria-selected="false">Semana</button>
+  <button type="button" id="tab-prog" data-vista="prog" role="tab" aria-selected="false">Programación</button>
+  <button type="button" id="tab-bibl" data-vista="bibl" role="tab" aria-selected="false">Biblioteca</button>
+  <button type="button" id="tab-salud" data-vista="salud" role="tab" aria-selected="false">Salud</button>
+</nav>
+
+<div id="vista-inicio">
+  <section class="perfil-hero">
+    <div class="ph-portada" id="pf-portada">
+      <div class="ph-portada-acc">
+      <button type="button" class="ph-portada-btn" id="pf-portada-ajustar" hidden>Ajustar encuadre</button>
+      <button type="button" class="ph-portada-btn" id="pf-portada-btn" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 4h6l1.5 2H20a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5L9 4Zm3 4.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/></svg><span id="pf-portada-btn-txt">Añadir portada</span></button>
+      </div>
+      <input type="file" id="pf-portada-input" accept="image/jpeg,image/png,image/webp" hidden>
+    </div>
+    <div class="ph-cuerpo">
+        <div class="ph-foto-wrap">
+          <div class="ph-foto" id="pf-foto" role="img" aria-label="Foto de perfil"></div>
+          <button type="button" class="ph-foto-btn" id="pf-foto-btn" hidden aria-label="Cambiar foto de perfil" title="Cambiar foto"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 4h6l1.5 2H20a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5L9 4Zm3 4.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/></svg></button>
+          <input type="file" id="pf-foto-input" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+        </div>
+        <div class="ph-datos" id="pf-datos"></div>
+      <h2 class="ph-nombre" id="pf-nombre">Tu perfil</h2>
+      <p class="ph-lema" id="pf-lema">Cargando datos…</p>
+      <div class="ph-bio-zona">
+        <p class="ph-bio" id="pf-bio"></p>
+        <div class="ph-acciones">
+          <button type="button" class="ph-editar" id="pf-bio-editar" hidden>Editar perfil</button>
+          <button type="button" class="ph-editar" id="pf-foto-ajustar" hidden>Ajustar foto de perfil</button>
+        </div>
+        <form class="ph-bio-form" id="pf-bio-form" hidden>
+          <label for="pf-lema-input">Titular</label>
+          <input type="text" id="pf-lema-input" maxlength="80" placeholder="Ej. Corredor de montaña con invierno de asfalto">
+          <label for="pf-bio-input">Sobre mí</label>
+          <textarea id="pf-bio-input" maxlength="300" rows="4" placeholder="Dónde entrenas, qué te mueve, próximos retos…"></textarea>
+          <div class="ph-bio-acc">
+            <span class="ph-cont mono" id="pf-bio-cont">0/300</span>
+            <button type="button" class="btn-sec" id="pf-bio-cancelar">Cancelar</button>
+            <button type="submit" class="btn-prim" id="pf-bio-guardar">Guardar</button>
+          </div>
+        </form>
+      </div>
+      <div class="ph-encuadre" id="pf-encuadre" hidden>
+        <span class="ph-enc-txt" id="pf-enc-txt">Arrastra la foto para encuadrarla</span>
+        <label class="ph-zoom"><span>Zoom</span><input type="range" id="pf-zoom" min="1" max="4" step="0.01" value="1"></label>
+        <label class="ph-zoom"><span>Horizontal</span><input type="range" id="pf-posx" min="0" max="100" step="0.5" value="50"></label>
+        <label class="ph-zoom"><span>Vertical</span><input type="range" id="pf-posy" min="0" max="100" step="0.5" value="50"></label>
+        <div class="ph-enc-acc">
+          <button type="button" class="btn-sec" id="pf-enc-cancelar">Cancelar</button>
+          <button type="button" class="btn-prim" id="pf-enc-guardar">Guardar encuadre</button>
+        </div>
+      </div>
+      <p class="ph-foto-msg" id="pf-foto-msg" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section style="margin-top:28px;">
+    <div class="seccion-titulo"><h2>Objetivos</h2></div>
+    <div class="objetivos-grid" id="pf-objetivos"></div>
+  </section>
+
+  <section>
+    <div class="seccion-titulo"><h2 id="pf-bloque-titulo">El bloque</h2><span class="feedback-rango" id="pf-bloque-rango"></span></div>
+    <div class="bloque-card">
+      <p id="pf-bloque-resumen"></p>
+      <div class="fases-barra" id="pf-fases"></div>
+      <div class="estructura" id="pf-estructura"></div>
+    </div>
+  </section>
+
+  <section class="dos-col">
+    <div class="panel">
+      <h3>Ritmos de referencia</h3>
+      <table class="tabla-ritmos">
+        <thead><tr><th>Tipo</th><th class="num">Arranque</th><th class="num">Objetivo</th></tr></thead>
+        <tbody id="pf-ritmos"></tbody>
+      </table>
+      <p class="nota-pie" id="pf-ritmos-nota"></p>
+    </div>
+    <div class="panel">
+      <h3>Zonas de frecuencia cardíaca</h3>
+      <div id="pf-zonas"></div>
+      <p class="nota-pie" id="pf-zonas-nota"></p>
+    </div>
+  </section>
+
+  <section class="dos-col">
+    <div class="panel">
+      <h3>Marcas en asfalto</h3>
+      <div class="marcas" id="pf-marcas"></div>
+    </div>
+    <div class="panel">
+      <h3>Carreras de montaña recientes</h3>
+      <div class="temporada" id="pf-temporada"></div>
+    </div>
+  </section>
+</div>
+
+<div id="vista-semana" hidden>
+<section>
+  <div class="seccion-titulo">
+    <h2>Esta semana</h2>
+    <div class="nav-semana">
+      <button id="btn-semana-prev" aria-label="Semana anterior">&larr;</button>
+      <span class="rango" id="rango-semana"></span>
+      <button id="btn-semana-next" aria-label="Semana siguiente">&rarr;</button>
+    </div>
+  </div>
+  <div class="carga-semana" id="carga-semana"></div>
+  <div class="semana-grid" id="semana-grid"></div>
+</section>
+
+<section>
+  <div class="seccion-titulo">
+    <h2>Feedback del coach</h2>
+    <span class="feedback-rango" id="rango-feedback-txt"></span>
+  </div>
+  <div class="feedback-grid" id="feedback-grid"></div>
+</section>
+
+<section>
+  <div class="seccion-titulo"><h2>Resumen</h2></div>
+  <div class="resumen-subtitulo">
+    <span>Esta semana</span>
+    <span class="feedback-rango" id="rango-stats-semana"></span>
+  </div>
+  <div class="stats-grid" id="stats-grid-semana"></div>
+  <div class="resumen-subtitulo" style="margin-top:18px;">
+    <span>Este año</span>
+    <span class="feedback-rango" id="rango-stats-anual"></span>
+  </div>
+  <div class="stats-grid" id="stats-grid-anual"></div>
+</section>
+
+<section>
+  <div class="seccion-titulo"><h2>Evolución</h2></div>
+  <div class="graficas-grid">
+    <div class="grafica-card"><h3>Carga semanal (TSS)</h3><div id="grafica-tss"></div></div>
+    <div class="grafica-card"><h3>VO2max estimado (carrera)</h3><div id="grafica-vo2"></div></div>
+  </div>
+  <div class="grafica-card" style="margin-top:14px;"><h3>Distancia semanal (km)</h3><div id="grafica-dist"></div></div>
+</section>
+
+<section>
+  <div class="seccion-titulo"><h2>Historico de entrenos</h2></div>
+  <div class="filtros" id="filtros-deporte">
+    <button class="activo" data-f="todos">Todos</button>
+    <button data-f="Carrera">Carrera</button>
+    <button data-f="Senderismo">Senderismo</button>
+    <button data-f="Entrenamiento">Fuerza</button>
+  </div>
+  <div class="hist-buscar">
+    <label>Fecha o mes
+      <input type="search" id="hist-fecha" placeholder="ej. 2026-09 o 15/09" autocomplete="off">
+    </label>
+    <label>Km mínimos
+      <input type="number" id="hist-km" placeholder="p. ej. 20" min="0" step="1" inputmode="decimal" autocomplete="off">
+    </label>
+    <button type="button" class="btn-sec" id="hist-limpiar" hidden>Quitar búsqueda</button>
+  </div>
+  <div class="tabla-wrap">
+    <table id="tabla-historico">
+      <thead>
+        <tr>
+          <th data-k="fecha" data-t="txt">Fecha</th>
+          <th data-k="deporte" data-t="txt">Deporte</th>
+          <th class="num" data-k="distancia_km" data-t="num">Km</th>
+          <th class="num" data-k="duracion_s" data-t="num">Duración</th>
+          <th class="num" data-k="tss" data-t="num">TSS</th>
+          <th class="num" data-k="vo2max" data-t="num">VO2max</th>
+          <th class="col-strava"><span class="sr-only">Strava</span></th>
+        </tr>
+      </thead>
+      <tbody id="tabla-historico-body"></tbody>
+    </table>
+  </div>
+  <div class="hist-pag" id="hist-pag">
+    <button type="button" class="btn-sec" id="hist-ant">‹ Anteriores</button>
+    <span class="hist-pag-txt mono" id="hist-pag-txt"></span>
+    <button type="button" class="btn-sec" id="hist-sig">Siguientes ›</button>
+  </div>
+  <footer class="nota">Pulsa cualquier entreno para abrirlo en Strava (o en intervals.icu si no está enlazado con Strava), con el mapa y las gráficas completas.</footer>
+</section>
+
+</div>
+
+<div id="vista-salud" hidden></div>
+
+<div id="vista-prog" hidden>
+  <section>
+    <div class="seccion-titulo"><h2 id="prog-titulo">Bloque</h2><span class="feedback-rango" id="prog-rango"></span></div>
+    <div class="prog-acciones" style="margin-bottom:12px;">
+      <button type="button" class="btn-sec" id="prog-editar-bloque">Editar bloque</button>
+      <button type="button" class="btn-sec" id="prog-nuevo-bloque">Nuevo bloque</button>
+      <button type="button" class="btn-sec" id="prog-panel-bibl">Biblioteca ▸</button>
+    </div>
+    <p class="prog-sub" id="prog-sub"></p>
+    <div id="prog-vacio" hidden>
+      <p class="feedback-vacio">Todavía no tienes un bloque planificado. Crea uno con sus fases y carreras objetivo y luego rellena los días a mano, desde la biblioteca o pidiéndoselo a tu coach.</p>
+      <button type="button" class="btn-prim" id="prog-crear-bloque" style="margin-top:10px;">Crear bloque</button>
+    </div>
+  </section>
+
+  <div id="prog-contenido">
+  <section>
+    <div class="stats-grid" id="prog-kpis"></div>
+  </section>
+
+  <section>
+    <div class="seccion-titulo">
+      <h2>Volumen semanal</h2>
+      <div class="leyenda"><span><i class="sw sw-km"></i>Previsto (km)</span><span><i class="sw sw-real"></i>Realizado</span></div>
+    </div>
+    <div class="grafica-card grafica-scroll"><div id="prog-graf-km"></div></div>
+  </section>
+
+  <section>
+    <div class="seccion-titulo">
+      <h2>Carga semanal</h2>
+      <div class="leyenda"><span><i class="sw sw-tss"></i>TSS previsto</span></div>
+    </div>
+    <div class="grafica-card grafica-scroll"><div id="prog-graf-tss"></div></div>
+  </section>
+
+  <section>
+    <div class="seccion-titulo">
+      <h2>Programación completa</h2>
+      <button type="button" class="btn-sec" id="prog-expandir">Abrir todas</button>
+    </div>
+    <div class="leyenda" style="margin-bottom:10px;"><span><i class="sw" style="background:var(--good)"></i>Hecho</span><span><i class="sw" style="background:var(--warning)"></i>Corto o pasado</span><span><i class="sw" style="background:var(--critical)"></i>No hecho</span></div>
+    <div class="semanas-lista" id="prog-semanas"><p class="feedback-vacio">Cargando la programación…</p></div>
+  </section>
+  </div>
+</div>
+
+<div id="vista-bibl" hidden></div>
+
+<div class="grafica-tooltip" id="tooltip"></div>
+
+<script>
+window.LOP_ARRANCAR = function () {
+(function () {
+  "use strict";
+
+  var DIAS_SEMANA = ["Lunes","Martes","Miercoles","Jueves","Viernes","Sabado","Domingo"];
+  var MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  var SPORT_SLUG = { "Carrera": "carrera", "Senderismo": "senderismo", "Entrenamiento": "entrenamiento" };
+  var SPORT_CLASS = { "Carrera": "badge-carrera", "Senderismo": "badge-senderismo", "Entrenamiento": "badge-entrenamiento" };
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function fechaISO(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function parseISO(s) { var p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function lunesDe(d) {
+    var dia = d.getDay(); // 0=domingo
+    var offset = dia === 0 ? -6 : 1 - dia;
+    var l = new Date(d);
+    l.setDate(d.getDate() + offset);
+    l.setHours(0,0,0,0);
+    return l;
+  }
+  function formatoCorto(d) { return d.getDate() + " " + MESES[d.getMonth()]; }
+  function formatoDuracion(s) {
+    if (!s) return "-";
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h ? (h + "h " + pad(m) + "m") : (m + "m");
+  }
+  function semanaISOClave(d) {
+    var target = new Date(d.valueOf());
+    var dayNr = (d.getDay() + 6) % 7;
+    target.setDate(target.getDate() - dayNr + 3);
+    var firstThursday = new Date(target.getFullYear(), 0, 4);
+    var diff = target - firstThursday;
+    var week = 1 + Math.round(diff / (7 * 24 * 3600 * 1000));
+    return target.getFullYear() + "-S" + pad(week);
+  }
+
+  var hoy = new Date();
+  document.getElementById("fecha-hoy-txt").textContent =
+    DIAS_SEMANA[(hoy.getDay() + 6) % 7] + " " + formatoCorto(hoy) + " de " + hoy.getFullYear();
+
+  var estadoEl = document.getElementById("estado-conexion");
+  var modoDemo = false;
+  var db = null;
+
+  // ---- estado de datos ----
+  var workouts = [];     // todos los entrenos, de la coleccion "workouts"
+  var diasSemana = {};   // fecha -> doc de "dias" para la semana visible
+  var offsetSemana = 0;
+  var unsubDias = null;
+  var rangoDiasSuscrito = null; // evita re-suscribirse (y resetear diasSemana) en cada render
+
+  var DEMO_WORKOUTS = [
+    { fecha: fechaISO(new Date(hoy.getTime() - 2*86400000)), deporte: "Carrera", subtipo: "Trail", distancia_km: 10.4, duracion_s: 3900, tss: 52, vo2max: 55.1, feedback_ia: "Ritmo constante y FC contenida — buen rodaje aerobico sin fatiga acumulada.", sensaciones_texto: "", rpe: null },
+    { fecha: fechaISO(new Date(hoy.getTime() - 5*86400000)), deporte: "Entrenamiento", subtipo: "strength_training", distancia_km: 0, duracion_s: 3000, tss: 28, vo2max: null, feedback_ia: "", sensaciones_texto: "", rpe: null },
+    { fecha: fechaISO(new Date(hoy.getTime() - 9*86400000)), deporte: "Senderismo", subtipo: "Trail", distancia_km: 14.2, duracion_s: 21000, tss: 210, vo2max: null, feedback_ia: "", sensaciones_texto: "", rpe: null }
+  ];
+
+  // id de la actividad en Strava: campo propio o, en los importados desde Strava, sacado de archivo_origen
+  function stravaIdDe(w) {
+    if (w.strava_id) return String(w.strava_id);
+    return w.archivo_origen && w.archivo_origen.indexOf("strava_") === 0 ? w.archivo_origen.slice(7) : null;
+  }
+
+  // Enlace del entreno: Strava si lo conocemos; si no, la actividad en intervals.icu
+  function enlaceDe(w) {
+    var sid = stravaIdDe(w);
+    if (sid) return { url: "https://www.strava.com/activities/" + encodeURIComponent(sid), sitio: "Strava", corto: "Strava ↗" };
+    if (w.intervals_id) return { url: "https://intervals.icu/activities/" + encodeURIComponent(w.intervals_id), sitio: "intervals.icu", corto: "intervals ↗" };
+    return null;
+  }
+
+  function slugDoc(fecha, deporte) { return fecha + "__" + (SPORT_SLUG[deporte] || "otro"); }
+
+  function iniciar() {
+    if (!window.claude || typeof window.claude.use !== "function") {
+      activarDemo();
+      return;
+    }
+    window.claude.use("db").then(function (ns) {
+      if (!ns) { activarDemo(); return; }
+      db = ns;
+      estadoEl.textContent = (window.LOP_USUARIO && window.LOP_USUARIO.email) || "sincronizado";
+      estadoEl.classList.remove("demo");
+      if (window.LOP_EDITOR) window.LOP_EDITOR.init({ db: db, getPerfil: function () { return perfil; }, getWorkouts: function () { return workouts; } });
+      if (window.LOP_FUERZA) window.LOP_FUERZA.iniciar();
+      suscribirWorkouts();
+      suscribirPerfil();
+      renderSemana();
+    }).catch(function () { activarDemo(); });
+
+    // por si tarda mas de lo esperado
+
+  }
+
+  function activarDemo() {
+    if (modoDemo) return;
+    modoDemo = true;
+    workouts = DEMO_WORKOUTS.slice();
+    estadoEl.textContent = "vista de ejemplo (sin conexion)";
+    estadoEl.classList.add("demo");
+    renderTodo();
+  }
+
+  function suscribirWorkouts() {
+    db.collection("workouts").orderBy("fecha", "desc").limit(500).onSnapshot(function (snap) {
+      workouts = snap.docs.map(function (d) { return d.data(); }).filter(Boolean);
+      renderTodo();
+      if (vistaActual === "prog") { suscribirProg(); renderProg(); }
+      if (vistaActual === "inicio") { suscribirPerfil(); renderInicio(); }
+    }, function () { activarDemo(); });
+  }
+
+  function suscribirDiasSemana(fechaInicio, fechaFin) {
+    if (unsubDias) { unsubDias(); unsubDias = null; }
+    diasSemana = {};
+    if (!db) { renderSemana(); return; }
+    unsubDias = db.collection("dias")
+      .where("fecha", ">=", fechaInicio)
+      .where("fecha", "<=", fechaFin)
+      .onSnapshot(function (snap) {
+        var nuevo = {};
+        snap.docs.forEach(function (d) { nuevo[d.id] = d.data(); });
+        diasSemana = nuevo;
+        renderSemana();
+        renderStats();
+      }, function () { renderSemana(); });
+  }
+
+  function renderTodo() {
+    renderSemana();
+    renderFeedbackCoach();
+    renderStats();
+    renderGraficas();
+    renderTabla();
+  }
+
+  // ---------------- FEEDBACK DEL COACH ----------------
+  function renderFeedbackCoach() {
+    var semana = calcularSemana(offsetSemana);
+    var rangoTxt = document.getElementById("rango-feedback-txt");
+    if (rangoTxt) rangoTxt.textContent = formatoCorto(semana.dias[0]) + " - " + formatoCorto(semana.dias[6]);
+
+    var cont = document.getElementById("feedback-grid");
+    var conNota = workouts
+      .filter(function (w) { return w.feedback_ia && w.fecha >= semana.fIni && w.fecha <= semana.fFin; })
+      .slice()
+      .sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
+
+    cont.innerHTML = "";
+    if (!conNota.length) {
+      cont.innerHTML = '<p class="feedback-vacio">Sin notas del coach en esta semana. Usa las flechas de "Esta semana" para ver otras semanas.</p>';
+      return;
+    }
+
+    conNota.forEach(function (w) {
+      var card = document.createElement("div");
+      card.className = "feedback-card";
+      card.id = "feedback-" + slugDoc(w.fecha, w.deporte);
+
+      var cab = document.createElement("div");
+      cab.className = "feedback-cabecera";
+
+      var izda = document.createElement("span");
+      izda.className = "feedback-fecha";
+      var chip = document.createElement("span");
+      chip.className = "badge-deporte " + (SPORT_CLASS[w.deporte] || "badge-entrenamiento");
+      chip.textContent = w.deporte;
+      izda.appendChild(document.createTextNode(formatoCorto(parseISO(w.fecha)) + " "));
+      izda.appendChild(chip);
+      cab.appendChild(izda);
+
+      var stats = document.createElement("span");
+      stats.className = "feedback-stats mono";
+      var partes = [];
+      if (w.distancia_km) partes.push(w.distancia_km.toFixed(1) + " km");
+      partes.push(formatoDuracion(w.duracion_s));
+      if (w.tss) partes.push("TSS " + Math.round(w.tss));
+      else if (w.esfuerzo_relativo) partes.push("Esf. rel. " + Math.round(w.esfuerzo_relativo));
+      stats.textContent = partes.join(" · ");
+      cab.appendChild(stats);
+
+      card.appendChild(cab);
+
+      var texto = document.createElement("p");
+      texto.className = "feedback-texto";
+      texto.textContent = w.feedback_ia;
+      card.appendChild(texto);
+
+      var enl = enlaceDe(w);
+      if (enl) {
+        var enlaceStrava = document.createElement("a");
+        enlaceStrava.className = "enlace-strava";
+        enlaceStrava.href = enl.url;
+        enlaceStrava.target = "_blank";
+        enlaceStrava.rel = "noopener";
+        enlaceStrava.textContent = "Ver en " + enl.sitio + " (mapa y graficas) ->";
+        card.appendChild(enlaceStrava);
+      }
+
+      cont.appendChild(card);
+    });
+  }
+
+  // ---------------- SEMANA ----------------
+  function calcularSemana(offset) {
+    var base = new Date(hoy);
+    base.setDate(base.getDate() + offset * 7);
+    var lunes = lunesDe(base);
+    var dias = [];
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(lunes);
+      d.setDate(lunes.getDate() + i);
+      dias.push(d);
+    }
+    return { dias: dias, fIni: fechaISO(dias[0]), fFin: fechaISO(dias[6]) };
+  }
+
+  // ---------------- RPE Y CARGA DE SESIÓN (Foster: RPE × minutos) ----------------
+  var RPE_TEXTO = { 1: "Muy, muy fácil", 2: "Fácil", 3: "Moderado", 4: "Algo duro", 5: "Duro", 6: "Duro +", 7: "Muy duro", 8: "Muy duro +", 9: "Casi máximo", 10: "Máximo" };
+  // Minutos del día: los reales de intervals.icu; si no hay entreno sincronizado, los previstos
+  function minutosCarga(fecha, diaDoc) {
+    var seg = workouts.filter(function (w) { return w.fecha === fecha; })
+      .reduce(function (a, w) { return a + (w.duracion_s || 0); }, 0);
+    if (seg > 0) return { min: Math.round(seg / 60), origen: "real" };
+    if (diaDoc && diaDoc.min_plan) return { min: Math.round(diaDoc.min_plan), origen: "previsto" };
+    return { min: 0, origen: "" };
+  }
+  function cargaDia(fecha, diaDoc, rpe) {
+    var r = rpe != null ? rpe : (diaDoc && diaDoc.rpe) || 0;
+    if (!r) return null;
+    var m = minutosCarga(fecha, diaDoc);
+    if (!m.min) return { rpe: r, min: 0, carga: 0, origen: "" };
+    return { rpe: r, min: m.min, carga: r * m.min, origen: m.origen };
+  }
+  function cargaSemana(semana) {
+    var total = 0, n = 0;
+    semana.dias.forEach(function (d) {
+      var f = fechaISO(d), c = cargaDia(f, diasSemana[f]);
+      if (c && c.carga) { total += c.carga; n++; }
+    });
+    return { total: total, dias: n };
+  }
+  function fmtUA(n) { return Math.round(n).toLocaleString("es-ES"); }
+
+  function renderSemana() {
+    var semana = calcularSemana(offsetSemana);
+    var dias = semana.dias;
+    var fIni = semana.fIni, fFin = semana.fFin;
+    document.getElementById("rango-semana").textContent = formatoCorto(dias[0]) + " - " + formatoCorto(dias[6]);
+
+    var rangoKey = fIni + "_" + fFin;
+    if (db && rangoKey !== rangoDiasSuscrito) {
+      rangoDiasSuscrito = rangoKey;
+      suscribirDiasSemana(fIni, fFin);
+    }
+
+    var cs = cargaSemana(semana), lineaCarga = document.getElementById("carga-semana");
+    if (lineaCarga) lineaCarga.innerHTML = cs.dias
+      ? 'Carga semanal (RPE × min): <b>' + fmtUA(cs.total) + ' UA</b> · ' + cs.dias + (cs.dias === 1 ? ' día' : ' días') + ' con RPE'
+      : 'Carga semanal (RPE × min): marca la RPE de cada día para calcularla';
+
+    var cont = document.getElementById("semana-grid");
+    cont.innerHTML = "";
+    dias.forEach(function (d, idx) {
+      var fecha = fechaISO(d);
+      var esHoy = fecha === fechaISO(hoy);
+      var entrenosDia = workouts.filter(function (w) { return w.fecha === fecha; });
+      var diaDoc = diasSemana[fecha] || {};
+
+      var card = document.createElement("div");
+      card.className = "dia-card" + (esHoy ? " hoy" : "");
+
+      var cab = document.createElement("div");
+      cab.className = "dia-cabecera";
+      cab.innerHTML = '<span class="dia-nombre">' + DIAS_SEMANA[idx] + '</span><span class="dia-fecha">' + formatoCorto(d) + '</span>';
+      card.appendChild(cab);
+
+      if (entrenosDia.length) {
+        entrenosDia.forEach(function (w) {
+          var badge = document.createElement("div");
+          badge.className = "resumen-entreno";
+          var chip = document.createElement("span");
+          chip.className = "badge-deporte " + (SPORT_CLASS[w.deporte] || "badge-entrenamiento");
+          chip.textContent = w.deporte;
+          badge.appendChild(chip);
+          var det = document.createElement("span");
+          var partes = [];
+          if (w.distancia_km) partes.push(w.distancia_km.toFixed(1) + " km");
+          partes.push(formatoDuracion(w.duracion_s));
+          if (w.tss) partes.push("TSS " + Math.round(w.tss));
+          else if (w.esfuerzo_relativo) partes.push("Esf. rel. " + Math.round(w.esfuerzo_relativo));
+          det.textContent = " " + partes.join(" · ");
+          badge.appendChild(det);
+          card.appendChild(badge);
+
+          if (w.feedback_ia || w.archivo_origen) {
+            var caja = document.createElement("div");
+            caja.className = "entreno-caja";
+
+            if (w.feedback_ia) {
+              var enlaceNota = document.createElement("a");
+              enlaceNota.className = "enlace-nota";
+              enlaceNota.href = "#feedback-" + slugDoc(w.fecha, w.deporte);
+              enlaceNota.textContent = "Nota del coach ->";
+              caja.appendChild(enlaceNota);
+            }
+
+            var enl = enlaceDe(w);
+            if (enl) {
+              var enlaceStrava = document.createElement("a");
+              enlaceStrava.className = "enlace-strava";
+              enlaceStrava.href = enl.url;
+              enlaceStrava.target = "_blank";
+              enlaceStrava.rel = "noopener";
+              enlaceStrava.textContent = "Ver en " + enl.sitio + " (mapa y graficas) ->";
+              caja.appendChild(enlaceStrava);
+            }
+
+            card.appendChild(caja);
+          }
+        });
+      } else {
+        var sinEntreno = document.createElement("div");
+        sinEntreno.className = "resumen-entreno";
+        sinEntreno.style.color = "var(--text-muted)";
+        sinEntreno.textContent = "Sin entreno registrado";
+        card.appendChild(sinEntreno);
+      }
+
+      var E = window.LOP_EDITOR;
+      if (E) {
+        var cpd = E.cumplimiento(fecha, diaDoc, workouts);
+        if (cpd.clase && cpd.clase !== "extra") {
+          card.classList.add("c-" + cpd.clase);
+          var cdl = document.createElement("span"); cdl.className = "lpe-cumpl " + cpd.clase; cdl.textContent = cpd.texto.split(":")[0];
+          card.appendChild(cdl);
+        }
+      }
+
+      var lblTitulo = document.createElement("label");
+      lblTitulo.className = "campo-label";
+      lblTitulo.textContent = "Que toca";
+      card.appendChild(lblTitulo);
+      var inTitulo = document.createElement("input");
+      inTitulo.type = "text";
+      inTitulo.className = "input-titulo";
+      inTitulo.placeholder = "Ej. Rodaje suave";
+      inTitulo.value = diaDoc.titulo || "";
+      inTitulo.dataset.fecha = fecha;
+      inTitulo.dataset.campo = "titulo";
+      card.appendChild(inTitulo);
+
+      if (diaDoc.resumen_pasos) {
+        var dp = document.createElement("div"); dp.className = "lpe-dia-pasos"; dp.textContent = diaDoc.resumen_pasos; card.appendChild(dp);
+        if (E && diaDoc.pasos) { var dg = document.createElement("div"); dg.innerHTML = E.graficaPasos(diaDoc.pasos, diaDoc.tipo, { alto: 26 }); card.appendChild(dg); }
+      }
+      var numsDia = [];
+      if (diaDoc.km_plan) numsDia.push(fmtKm(diaDoc.km_plan) + " km");
+      if (diaDoc.min_plan) numsDia.push(diaDoc.min_plan + "'");
+      if (diaDoc.tss_plan) numsDia.push("TSS " + diaDoc.tss_plan);
+      if (numsDia.length) { var dn = document.createElement("div"); dn.className = "lpe-dia-num mono"; dn.textContent = "Previsto: " + numsDia.join(" · "); card.appendChild(dn); }
+      if (diaDoc.ejercicios && diaDoc.ejercicios.length && window.LOP_FUERZA) {
+        var dfz = document.createElement("div"); dfz.className = "lpe-dia-pasos"; dfz.style.whiteSpace = "pre-line";
+        dfz.textContent = window.LOP_FUERZA.resumenCorto(diaDoc.ejercicios); card.appendChild(dfz);
+        if (db) {
+          var bPes = document.createElement("button"); bPes.type = "button"; bPes.className = "lpe-accion lpe-accion-fuerza"; bPes.style.alignSelf = "flex-start";
+          bPes.textContent = "Apuntar pesos";
+          bPes.addEventListener("click", function () { window.LOP_FUERZA.abrirRegistro(fecha); });
+          card.appendChild(bPes);
+        }
+      }
+      if (E && db) {
+        var bEd = document.createElement("button"); bEd.type = "button"; bEd.className = "lpe-accion"; bEd.style.alignSelf = "flex-start";
+        bEd.textContent = diaDoc.titulo || diaDoc.pasos ? "Editar entreno" : "Planificar entreno";
+        bEd.addEventListener("click", function () { E.abrirDia(fecha); });
+        card.appendChild(bEd);
+      }
+
+      var lblPlan = document.createElement("label");
+      lblPlan.className = "campo-label";
+      lblPlan.textContent = "Detalle";
+      card.appendChild(lblPlan);
+      var taPlan = document.createElement("textarea");
+      taPlan.placeholder = "Notas, series, sensaciones esperadas...";
+      taPlan.value = diaDoc.plan_texto || "";
+      taPlan.dataset.fecha = fecha;
+      taPlan.dataset.campo = "plan_texto";
+      card.appendChild(taPlan);
+
+      var lblSens = document.createElement("label");
+      lblSens.className = "campo-label";
+      lblSens.textContent = "Sensaciones";
+      card.appendChild(lblSens);
+      var taSens = document.createElement("textarea");
+      taSens.placeholder = "Como te encontraste...";
+      taSens.value = diaDoc.sensaciones_texto || "";
+      taSens.dataset.fecha = fecha;
+      taSens.dataset.campo = "sensaciones_texto";
+      card.appendChild(taSens);
+
+      var lblRpe = document.createElement("label");
+      lblRpe.className = "campo-label";
+      lblRpe.textContent = "Esfuerzo (RPE 1-10)";
+      card.appendChild(lblRpe);
+      var valRow = document.createElement("div");
+      valRow.className = "valoracion-row rpe-row";
+      var valActual = parseInt(diaDoc.rpe, 10) || 0;
+      var rpeInfo = document.createElement("div");
+      rpeInfo.className = "rpe-info";
+      function pintarRpeInfo(r) {
+        if (!r) { rpeInfo.textContent = "1 muy fácil · 5 duro · 10 máximo"; return; }
+        var c = cargaDia(fecha, diaDoc, r);
+        var txt = "<b>RPE " + r + "</b> · " + RPE_TEXTO[r];
+        if (c && c.carga) txt += " · Carga <b>" + fmtUA(c.carga) + " UA</b> (" + r + " × " + c.min + "'" + (c.origen === "previsto" ? " previstos" : "") + ")";
+        else txt += " · sin minutos para calcular la carga";
+        rpeInfo.innerHTML = txt;
+      }
+      [1,2,3,4,5,6,7,8,9,10].forEach(function (n) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = n;
+        b.title = n + " · " + RPE_TEXTO[n];
+        if (n === valActual) b.classList.add("activo");
+        b.addEventListener("click", function () {
+          var yaActivo = b.classList.contains("activo");
+          Array.prototype.forEach.call(valRow.children, function (c) { c.classList.remove("activo"); });
+          valRow.dataset.valor = yaActivo ? "0" : String(n);
+          if (!yaActivo) b.classList.add("activo");
+          pintarRpeInfo(yaActivo ? 0 : n);
+        });
+        valRow.appendChild(b);
+      });
+      valRow.dataset.valor = String(valActual);
+      card.appendChild(valRow);
+      pintarRpeInfo(valActual);
+      card.appendChild(rpeInfo);
+
+      var guardarBtn = document.createElement("button");
+      guardarBtn.className = "guardar-btn";
+      guardarBtn.textContent = "Guardar";
+      if (!db) guardarBtn.disabled = true;
+      card.appendChild(guardarBtn);
+
+      var msg = document.createElement("div");
+      msg.className = "guardado-msg";
+      card.appendChild(msg);
+
+      guardarBtn.addEventListener("click", function () {
+        if (!db) return;
+        guardarBtn.disabled = true;
+        var datos = {
+          fecha: fecha,
+          titulo: inTitulo.value,
+          plan_texto: taPlan.value,
+          sensaciones_texto: taSens.value,
+          rpe: parseInt(valRow.dataset.valor, 10) || 0,
+          actualizado_en: new Date().toISOString()
+        };
+        // se fusiona con lo que ya hay (km, minutos, TSS, tipo y pasos previstos no se pierden)
+        db.doc("dias/" + fecha).get().then(function (snap) {
+          var previo = snap && snap.exists ? (snap.data() || {}) : {};
+          return db.doc("dias/" + fecha).set(Object.assign({}, previo, datos));
+        }).then(function () {
+          msg.textContent = "Guardado";
+          guardarBtn.disabled = false;
+          setTimeout(function () { msg.textContent = ""; }, 2500);
+        }).catch(function () {
+          msg.textContent = "No se pudo guardar";
+          msg.style.color = "var(--critical)";
+          guardarBtn.disabled = false;
+        });
+      });
+
+      cont.appendChild(card);
+      card.querySelectorAll("textarea").forEach(function (ta) {
+        autoAjustar(ta);
+        ta.addEventListener("input", function () { autoAjustar(ta); });
+      });
+    });
+  }
+
+  // El textarea crece con su contenido: se lee entero sin hacer scroll dentro
+  function autoAjustar(ta) {
+    ta.style.height = "auto";
+    ta.style.height = (ta.scrollHeight + 2) + "px";
+  }
+  window.addEventListener("resize", function () {
+    document.querySelectorAll(".dia-card textarea").forEach(autoAjustar);
+  });
+
+  document.getElementById("btn-semana-prev").addEventListener("click", function () { offsetSemana--; renderSemana(); renderFeedbackCoach(); renderStats(); });
+  document.getElementById("btn-semana-next").addEventListener("click", function () { offsetSemana++; renderSemana(); renderFeedbackCoach(); renderStats(); });
+
+  // ---------------- STATS ----------------
+  function sumarCampo(lista, campo) {
+    return lista.reduce(function (a, w) { return a + (w[campo] || 0); }, 0);
+  }
+
+  function pintarTiles(contId, tiles) {
+    var cont = document.getElementById(contId);
+    if (!cont) return;
+    cont.innerHTML = "";
+    tiles.forEach(function (t) {
+      var div = document.createElement("div");
+      div.className = "stat-tile";
+      div.innerHTML = '<div class="etiqueta">' + t[0] + '</div><div class="valor mono">' + t[1] + '</div>';
+      cont.appendChild(div);
+    });
+  }
+
+  function renderStats() {
+    // -- esta semana (misma semana que "Esta semana" / "Feedback del coach") --
+    var semana = calcularSemana(offsetSemana);
+    var rangoSemana = document.getElementById("rango-stats-semana");
+    if (rangoSemana) rangoSemana.textContent = formatoCorto(semana.dias[0]) + " - " + formatoCorto(semana.dias[6]);
+
+    var wSemana = workouts.filter(function (w) { return w.fecha >= semana.fIni && w.fecha <= semana.fFin; });
+    pintarTiles("stats-grid-semana", [
+      ["Entrenos", wSemana.length],
+      ["Distancia", sumarCampo(wSemana, "distancia_km").toFixed(1) + " km"],
+      ["Desnivel +", Math.round(sumarCampo(wSemana, "ascenso_m")) + " m"],
+      ["TSS acumulado", Math.round(sumarCampo(wSemana, "tss"))],
+      ["Carga (RPE × min)", (function () { var cs = cargaSemana(semana); return cs.dias ? fmtUA(cs.total) + " UA" : "-"; })()]
+    ]);
+
+    // -- este año --
+    var anio = hoy.getFullYear();
+    var rangoAnual = document.getElementById("rango-stats-anual");
+    if (rangoAnual) rangoAnual.textContent = String(anio);
+
+    var wAnio = workouts.filter(function (w) { return w.fecha && w.fecha.slice(0, 4) === String(anio); });
+    var conVo2 = wAnio.filter(function (w) { return w.vo2max != null; }).sort(function (a,b) { return a.fecha < b.fecha ? 1 : -1; });
+    var vo2Ultimo = conVo2.length ? conVo2[0].vo2max.toFixed(1) : "-";
+    pintarTiles("stats-grid-anual", [
+      ["Entrenos", wAnio.length],
+      ["Distancia", sumarCampo(wAnio, "distancia_km").toFixed(1) + " km"],
+      ["Desnivel +", Math.round(sumarCampo(wAnio, "ascenso_m")) + " m"],
+      ["Ultimo VO2max", vo2Ultimo]
+    ]);
+  }
+
+  // ---------------- GRAFICAS (SVG a mano) ----------------
+  var tooltip = document.getElementById("tooltip");
+  function mostrarTooltip(evt, texto) {
+    tooltip.textContent = texto;
+    tooltip.style.left = evt.clientX + "px";
+    tooltip.style.top = evt.clientY + "px";
+    tooltip.style.opacity = "1";
+  }
+  function ocultarTooltip() { tooltip.style.opacity = "0"; }
+
+  function agregarPorSemana() {
+    var mapa = {};
+    var orden = [];
+    workouts.slice().sort(function (a,b) { return a.fecha < b.fecha ? -1 : 1; }).forEach(function (w) {
+      var clave = semanaISOClave(parseISO(w.fecha));
+      if (!mapa[clave]) { mapa[clave] = { tss: 0, km: 0 }; orden.push(clave); }
+      mapa[clave].tss += (w.tss || 0);
+      mapa[clave].km += (w.distancia_km || 0);
+    });
+    orden = orden.filter(function (v, i) { return orden.indexOf(v) === i; });
+    return { claves: orden, mapa: mapa };
+  }
+
+  function graficaBarras(contId, claves, valores, color, sufijo) {
+    var cont = document.getElementById(contId);
+    if (!claves.length) { cont.innerHTML = "<p style='color:var(--text-muted); font-size:13px;'>Sin datos todavia.</p>"; return; }
+    var w = 560, h = 220, padL = 34, padB = 34, padT = 10, padR = 10;
+    var max = Math.max.apply(null, valores) || 1;
+    var bw = (w - padL - padR) / claves.length;
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="xMinYMin meet" role="img">';
+    // ejes
+    var pasos = 4;
+    for (var i = 0; i <= pasos; i++) {
+      var y = padT + (h - padT - padB) * (1 - i / pasos);
+      var val = Math.round(max * i / pasos);
+      svg += '<line x1="' + padL + '" x2="' + (w - padR) + '" y1="' + y + '" y2="' + y + '" stroke="var(--grid)" stroke-width="1"/>';
+      svg += '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" text-anchor="end" class="grafica-tick">' + val + '</text>';
+    }
+    claves.forEach(function (k, idx) {
+      var v = valores[idx];
+      var barH = max ? (v / max) * (h - padT - padB) : 0;
+      var x = padL + idx * bw + bw * 0.15;
+      var bwReal = bw * 0.7;
+      var y = h - padB - barH;
+      svg += '<rect data-tip="' + k + ': ' + Math.round(v * 10) / 10 + sufijo + '" x="' + x + '" y="' + y + '" width="' + bwReal + '" height="' + Math.max(barH,1) + '" rx="3" fill="' + color + '" style="cursor:pointer;"/>';
+      svg += '<text x="' + (x + bwReal/2) + '" y="' + (h - padB + 14) + '" text-anchor="middle" class="grafica-tick">' + k.replace(/^[0-9]{4}-/,"") + '</text>';
+    });
+    svg += "</svg>";
+    cont.innerHTML = svg;
+    cont.querySelectorAll("rect[data-tip]").forEach(function (r) {
+      r.addEventListener("mousemove", function (e) { mostrarTooltip(e, r.dataset.tip); });
+      r.addEventListener("mouseleave", ocultarTooltip);
+    });
+  }
+
+  function graficaLinea(contId, puntos, color) {
+    var cont = document.getElementById(contId);
+    if (!puntos.length) { cont.innerHTML = "<p style='color:var(--text-muted); font-size:13px;'>Sin datos de VO2max todavia.</p>"; return; }
+    var w = 560, h = 220, padL = 34, padB = 34, padT = 10, padR = 10;
+    var ys = puntos.map(function (p) { return p[1]; });
+    var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+    if (minY === maxY) { minY -= 1; maxY += 1; }
+    var innerW = w - padL - padR, innerH = h - padT - padB;
+    function xAt(i) { return padL + (puntos.length > 1 ? i / (puntos.length - 1) : 0.5) * innerW; }
+    function yAt(v) { return padT + innerH - ((v - minY) / (maxY - minY)) * innerH; }
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="xMinYMin meet" role="img">';
+    var pasos = 4;
+    for (var i = 0; i <= pasos; i++) {
+      var y = padT + innerH * (1 - i / pasos);
+      var val = (minY + (maxY - minY) * i / pasos).toFixed(1);
+      svg += '<line x1="' + padL + '" x2="' + (w - padR) + '" y1="' + y + '" y2="' + y + '" stroke="var(--grid)" stroke-width="1"/>';
+      svg += '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" text-anchor="end" class="grafica-tick">' + val + '</text>';
+    }
+    var d = puntos.map(function (p, i) { return (i === 0 ? "M" : "L") + xAt(i).toFixed(1) + "," + yAt(p[1]).toFixed(1); }).join(" ");
+    svg += '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2"/>';
+    puntos.forEach(function (p, i) {
+      svg += '<circle data-tip="' + p[0] + ": " + p[1].toFixed(1) + '" cx="' + xAt(i).toFixed(1) + '" cy="' + yAt(p[1]).toFixed(1) + '" r="4" fill="' + color + '" style="cursor:pointer;"/>';
+    });
+    var mostrarCada = Math.ceil(puntos.length / 8) || 1;
+    puntos.forEach(function (p, i) {
+      if (i % mostrarCada === 0 || i === puntos.length - 1) {
+        svg += '<text x="' + xAt(i).toFixed(1) + '" y="' + (h - padB + 14) + '" text-anchor="middle" class="grafica-tick">' + p[0].slice(5) + '</text>';
+      }
+    });
+    svg += "</svg>";
+    cont.innerHTML = svg;
+    cont.querySelectorAll("circle[data-tip]").forEach(function (c) {
+      c.addEventListener("mousemove", function (e) { mostrarTooltip(e, c.dataset.tip); });
+      c.addEventListener("mouseleave", ocultarTooltip);
+    });
+  }
+
+  function renderGraficas() {
+    var agg = agregarPorSemana();
+    var tss = agg.claves.map(function (k) { return agg.mapa[k].tss; });
+    var km = agg.claves.map(function (k) { return agg.mapa[k].km; });
+    graficaBarras("grafica-tss", agg.claves, tss, "var(--accent)", " TSS");
+    graficaBarras("grafica-dist", agg.claves, km, "var(--accent-2)", " km");
+
+    var vo2 = workouts
+      .filter(function (w) { return w.vo2max != null; })
+      .slice().sort(function (a,b) { return a.fecha < b.fecha ? -1 : 1; })
+      .map(function (w) { return [w.fecha, w.vo2max]; });
+    graficaLinea("grafica-vo2", vo2, "var(--accent)");
+  }
+
+  // ---------------- TABLA ----------------
+  var filtroActivo = "todos";
+  var ordenCampo = "fecha";
+  var ordenAsc = false;
+
+  var POR_PAGINA = 10;
+  var paginaHist = 0;
+
+  // Convierte lo que escribes en el buscador de fecha en un trozo de fecha AAAA-MM-DD
+  // "2026-09" / "2026-09-15" tal cual · "15/09" o "15/9/2026" → día · "09/2026" o "9/26" → mes
+  function patronFecha(txt) {
+    txt = (txt || "").trim();
+    if (!txt) return null;
+    if (/^\d{4}(-\d{1,2}(-\d{1,2})?)?$/.test(txt)) {
+      var p = txt.split("-");
+      return p[0] + (p[1] ? "-" + ("0" + p[1]).slice(-2) : "") + (p[2] ? "-" + ("0" + p[2]).slice(-2) : "");
+    }
+    var m = txt.split(/[\/.\-\s]+/).filter(Boolean);
+    function anio(a) { return a.length === 2 ? "20" + a : a; }
+    function d2(x) { return ("0" + x).slice(-2); }
+    if (m.length === 3) return anio(m[2]) + "-" + d2(m[1]) + "-" + d2(m[0]);
+    if (m.length === 2) {
+      if (m[1].length >= 3 || (m[1].length === 2 && +m[1] > 12)) return anio(m[1]) + "-" + d2(m[0]);   // mes/año
+      return { mesDia: "-" + d2(m[1]) + "-" + d2(m[0]) };                                              // día/mes
+    }
+    return txt;
+  }
+
+  function cumpleBusqueda(w) {
+    var pf = patronFecha(document.getElementById("hist-fecha").value);
+    if (pf) {
+      var f = w.fecha || "";
+      if (typeof pf === "object") { if (f.slice(4) !== pf.mesDia) return false; }
+      else if (f.indexOf(pf) !== 0) return false;
+    }
+    var km = parseFloat((document.getElementById("hist-km").value || "").replace(",", "."));
+    if (!isNaN(km) && km > 0 && !((w.distancia_km || 0) >= km)) return false;
+    return true;
+  }
+
+  function renderTabla() {
+    var body = document.getElementById("tabla-historico-body");
+    var hayBusqueda = !!(document.getElementById("hist-fecha").value.trim() || document.getElementById("hist-km").value.trim());
+    document.getElementById("hist-limpiar").hidden = !hayBusqueda;
+    var lista = workouts.filter(function (w) { return (filtroActivo === "todos" || w.deporte === filtroActivo) && cumpleBusqueda(w); });
+    lista.sort(function (a, b) {
+      var va = a[ordenCampo], vb = b[ordenCampo];
+      if (ordenCampo !== "fecha" && ordenCampo !== "deporte") { va = va || 0; vb = vb || 0; }
+      if (va < vb) return ordenAsc ? -1 : 1;
+      if (va > vb) return ordenAsc ? 1 : -1;
+      return 0;
+    });
+    var total = lista.length;
+    var paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+    if (paginaHist > paginas - 1) paginaHist = paginas - 1;
+    if (paginaHist < 0) paginaHist = 0;
+    var desde = paginaHist * POR_PAGINA;
+    var trozo = lista.slice(desde, desde + POR_PAGINA);
+    document.getElementById("hist-pag-txt").textContent = total ? (desde + 1) + "–" + (desde + trozo.length) + " de " + total : "0 entrenos";
+    document.getElementById("hist-ant").disabled = paginaHist === 0;
+    document.getElementById("hist-sig").disabled = paginaHist >= paginas - 1;
+    document.getElementById("hist-pag").hidden = total <= POR_PAGINA && paginaHist === 0;
+    body.innerHTML = "";
+    if (!total) {
+      body.innerHTML = '<tr class="hist-vacio"><td colspan="7">' + (hayBusqueda ? "No hay entrenos con esa búsqueda." : "Aún no hay entrenos.") + "</td></tr>";
+      return;
+    }
+    trozo.forEach(function (w) {
+      var tr = document.createElement("tr");
+      var vo2 = w.vo2max != null ? w.vo2max.toFixed(1) : "-";
+      var dist = w.distancia_km ? w.distancia_km.toFixed(2) : "-";
+      var enl = enlaceDe(w);
+      if (enl) { tr.className = "fila-strava"; tr.title = "Abrir en " + enl.sitio; }
+      tr.innerHTML =
+        "<td>" + (enl ? '<a class="fila-link" href="' + enl.url + '" target="_blank" rel="noopener">' + w.fecha + "</a>" : w.fecha) + "</td>" +
+        '<td><span class="badge-deporte ' + (SPORT_CLASS[w.deporte] || "badge-entrenamiento") + '">' + w.deporte + "</span></td>" +
+        '<td class="num">' + dist + "</td>" +
+        '<td class="num">' + formatoDuracion(w.duracion_s) + "</td>" +
+        '<td class="num">' + (w.tss != null ? Math.round(w.tss) : "-") + "</td>" +
+        '<td class="num">' + vo2 + "</td>" +
+        '<td class="col-strava">' + (enl ? '<a class="ir-strava" href="' + enl.url + '" target="_blank" rel="noopener">' + enl.corto + "</a>" : "") + "</td>";
+      body.appendChild(tr);
+    });
+  }
+
+  document.querySelectorAll("#filtros-deporte button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll("#filtros-deporte button").forEach(function (x) { x.classList.remove("activo"); });
+      b.classList.add("activo");
+      filtroActivo = b.dataset.f;
+      paginaHist = 0;
+      renderTabla();
+    });
+  });
+  document.querySelectorAll("#tabla-historico th[data-k]").forEach(function (th) {
+    th.addEventListener("click", function () {
+      var k = th.dataset.k;
+      if (ordenCampo === k) { ordenAsc = !ordenAsc; } else { ordenCampo = k; ordenAsc = true; }
+      paginaHist = 0;
+      renderTabla();
+    });
+  });
+  ["hist-fecha", "hist-km"].forEach(function (id) {
+    document.getElementById(id).addEventListener("input", function () { paginaHist = 0; renderTabla(); });
+  });
+  document.getElementById("hist-limpiar").addEventListener("click", function () {
+    document.getElementById("hist-fecha").value = "";
+    document.getElementById("hist-km").value = "";
+    paginaHist = 0; renderTabla();
+  });
+  function irPagina(d) {
+    paginaHist += d; renderTabla();
+    var t = document.getElementById("tabla-historico");
+    if (t.getBoundingClientRect().top < 0) t.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  document.getElementById("hist-ant").addEventListener("click", function () { irPagina(-1); });
+  document.getElementById("hist-sig").addEventListener("click", function () { irPagina(1); });
+
+
+  // ---------------- PROGRAMACION (vista del bloque completo) ----------------
+  // El bloque sale del perfil de cada usuario (perfil.bloque y perfil.objetivos)
+  var PROG_INI = null, PROG_FIN = null, N_SEM = 0;
+  var FASES = [];
+  var CARRERAS = {};
+  var bloqueClave = "";
+  var unsubProg = null;
+  function configurarBloque(p) {
+    var bl = p && p.bloque;
+    if (!bl || !bl.inicio || !bl.fases || !bl.fases.length) { PROG_INI = null; N_SEM = 0; FASES = []; CARRERAS = {}; return; }
+    var l0 = lunesDe(parseISO(bl.inicio));
+    var total = bl.fases.reduce(function (a, f) { return a + (f.semanas || 0); }, 0);
+    PROG_INI = fechaISO(l0);
+    var fin = new Date(l0); fin.setDate(l0.getDate() + total * 7 - 1);
+    PROG_FIN = fechaISO(fin);
+    N_SEM = total;
+    var acc = 0;
+    FASES = bl.fases.map(function (f) { var o = { ini: acc, fin: acc + f.semanas - 1, nombre: f.nombre }; acc += f.semanas; return o; });
+    CARRERAS = {};
+    (p.objetivos || []).forEach(function (o) {
+      if (!o.fecha) return;
+      var idx = Math.floor((parseISO(o.fecha) - l0) / (7 * 86400000));
+      if (idx >= 0 && idx < N_SEM) CARRERAS[idx] = o.distancia || "Carrera";
+    });
+    var titulo = document.getElementById("prog-titulo");
+    if (titulo) titulo.textContent = bl.titulo || "Bloque";
+    var rango = document.getElementById("prog-rango");
+    if (rango) rango.textContent = formatoCorto(parseISO(bl.inicio)) + " " + parseISO(bl.inicio).getFullYear() + " → " + formatoCorto(fin) + " " + fin.getFullYear();
+    var sub = document.getElementById("prog-sub");
+    if (sub) sub.textContent = bl.resumen || "";
+    var clave = PROG_INI + "_" + PROG_FIN;
+    if (clave !== bloqueClave) {
+      bloqueClave = clave;
+      if (unsubProg) { unsubProg(); unsubProg = null; }
+      progSuscrito = false; progCargado = false;
+      if (vistaActual === "prog") { suscribirProg(); }
+    }
+  }
+  var TIPO_TXT = { descanso: "Descanso", rodaje: "Rodaje", calidad: "Calidad", tirada: "Tirada", fuerza: "Fuerza", monte: "Monte", piscina: "Piscina", escalada: "Escalada", carrera: "Carrera" };
+  var DIAS_CORTO = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+  var diasProg = {};
+  var progSuscrito = false;
+  var progCargado = false;
+  var vistaActual = "inicio";
+
+  function faseDe(i) {
+    for (var k = 0; k < FASES.length; k++) { if (i >= FASES[k].ini && i <= FASES[k].fin) return FASES[k].nombre; }
+    return "";
+  }
+  function fmtKm(v) { return (Math.round(v * 10) / 10).toString().replace(".", ","); }
+  function fmtHoras(min) {
+    if (!min) return "0h";
+    var h = Math.floor(min / 60), m = Math.round(min % 60);
+    return h + "h" + (m ? " " + pad(m) + "'" : "");
+  }
+
+  function suscribirProg() {
+    if (!db || progSuscrito || !PROG_INI) return;
+    progSuscrito = true;
+    unsubProg = db.collection("dias").where("fecha", ">=", PROG_INI).where("fecha", "<=", PROG_FIN).onSnapshot(function (snap) {
+      var n = {};
+      snap.docs.forEach(function (d) { n[d.id] = d.data(); });
+      diasProg = n;
+      progCargado = true;
+      renderProg();
+    }, function () { renderProg(); });
+  }
+
+  function semanasProg() {
+    var lunes0 = parseISO(PROG_INI);
+    var hoyISO = fechaISO(hoy);
+    var res = [];
+    for (var i = 0; i < N_SEM; i++) {
+      var lunes = new Date(lunes0); lunes.setDate(lunes0.getDate() + i * 7);
+      var dias = [];
+      var km = 0, min = 0, tss = 0;
+      for (var j = 0; j < 7; j++) {
+        var d = new Date(lunes); d.setDate(lunes.getDate() + j);
+        var f = fechaISO(d);
+        var doc = diasProg[f] || {};
+        km += doc.km_plan || 0; min += doc.min_plan || 0; tss += doc.tss_plan || 0;
+        dias.push({ fecha: f, date: d, doc: doc });
+      }
+      var fIni = dias[0].fecha, fFin = dias[6].fecha;
+      var empezada = fIni <= hoyISO;
+      var real = null;
+      if (empezada) {
+        real = workouts.filter(function (w) { return w.deporte === "Carrera" && w.fecha >= fIni && w.fecha <= fFin; })
+          .reduce(function (a, w) { return a + (w.distancia_km || 0); }, 0);
+      }
+      res.push({
+        i: i, num: i + 1, dias: dias, fIni: fIni, fFin: fFin,
+        km: km, min: min, tss: tss, real: real, fase: faseDe(i),
+        esHoy: hoyISO >= fIni && hoyISO <= fFin,
+        rango: formatoCorto(dias[0].date) + " – " + formatoCorto(dias[6].date)
+      });
+    }
+    return res;
+  }
+
+  function maxBonito(v, paso) { return Math.max(paso, Math.ceil(v / paso) * paso); }
+
+  function graficaSemanas(contId, sems, campo, color, conReal, sufijo, paso) {
+    var cont = document.getElementById(contId);
+    var w = 640, h = 250, padL = 38, padR = 8, padT = 40, padB = 36;
+    var innerW = w - padL - padR, innerH = h - padT - padB;
+    var vals = sems.map(function (s) { return s[campo]; });
+    var maxV = Math.max.apply(null, vals.concat(conReal ? sems.map(function (s) { return s.real || 0; }) : []));
+    var top = maxBonito(maxV * 1.08, paso);
+    var bw = innerW / sems.length;
+    function yAt(v) { return padT + innerH - (v / top) * innerH; }
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + (campo === "km" ? "Kilómetros" : "TSS") + ' previstos por semana">';
+    // columna de la semana actual
+    sems.forEach(function (s, idx) {
+      if (s.esHoy) svg += '<rect x="' + (padL + idx * bw) + '" y="' + (padT - 4) + '" width="' + bw + '" height="' + (innerH + 4) + '" rx="6" fill="var(--surface-2)"/>';
+    });
+    // rejilla
+    for (var g = 0; g <= 4; g++) {
+      var v = top * g / 4, y = yAt(v);
+      svg += '<line x1="' + padL + '" x2="' + (w - padR) + '" y1="' + y + '" y2="' + y + '" stroke="var(--grid)" stroke-width="1"/>';
+      svg += '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" text-anchor="end" class="grafica-tick">' + Math.round(v) + '</text>';
+    }
+    // bandas de fase
+    FASES.forEach(function (fz) {
+      var x1 = padL + fz.ini * bw + 3, x2 = padL + (fz.fin + 1) * bw - 3;
+      svg += '<line x1="' + x1 + '" x2="' + x2 + '" y1="18" y2="18" stroke="var(--border)" stroke-width="2" stroke-linecap="round"/>';
+      svg += '<text x="' + ((x1 + x2) / 2) + '" y="12" text-anchor="middle" class="g-fase">' + fz.nombre + '</text>';
+    });
+    // barras
+    sems.forEach(function (s, idx) {
+      var v = s[campo];
+      var bwR = Math.min(26, bw * 0.62);
+      var x = padL + idx * bw + (bw - bwR) / 2;
+      var y0 = padT + innerH;
+      var y = yAt(v);
+      var r = Math.min(4, (y0 - y) / 2);
+      if (v > 0) {
+        svg += '<path d="M' + x + ',' + y0 + ' V' + (y + r) + ' Q' + x + ',' + y + ' ' + (x + r) + ',' + y + ' H' + (x + bwR - r) + ' Q' + (x + bwR) + ',' + y + ' ' + (x + bwR) + ',' + (y + r) + ' V' + y0 + ' Z" fill="' + color + '"/>';
+      }
+      if (conReal && s.real != null) {
+        var yr = yAt(s.real);
+        svg += '<rect x="' + (x - 3) + '" y="' + (yr - 2.5) + '" width="' + (bwR + 6) + '" height="5" rx="2.5" fill="var(--text-primary)" stroke="var(--surface)" stroke-width="2"/>';
+      }
+      if (CARRERAS[idx]) {
+        svg += '<text x="' + (x + bwR / 2) + '" y="' + (Math.min(y, conReal && s.real != null ? yAt(s.real) : y) - 7) + '" text-anchor="middle" class="g-flag">' + CARRERAS[idx] + '</text>';
+      }
+      svg += '<text x="' + (padL + idx * bw + bw / 2) + '" y="' + (h - padB + 15) + '" text-anchor="middle" class="g-sem' + (s.esHoy ? ' hoy' : '') + '">S' + s.num + '</text>';
+      svg += '<text x="' + (padL + idx * bw + bw / 2) + '" y="' + (h - padB + 28) + '" text-anchor="middle" class="grafica-tick">' + s.dias[0].date.getDate() + '/' + (s.dias[0].date.getMonth() + 1) + '</text>';
+      // zona de hover (más grande que la barra)
+      var tip = "S" + s.num + " · " + s.rango + " · " + s.fase + " · " + fmtKm(s.km) + " km · " + fmtHoras(s.min) + " · TSS " + Math.round(s.tss);
+      if (s.real != null) tip += " · realizado " + fmtKm(s.real) + " km";
+      svg += '<rect class="hit" data-tip="' + tip + '" x="' + (padL + idx * bw) + '" y="' + padT + '" width="' + bw + '" height="' + innerH + '" fill="transparent" style="cursor:pointer;"/>';
+    });
+    svg += "</svg>";
+    cont.innerHTML = svg;
+    cont.querySelectorAll("rect.hit").forEach(function (r) {
+      r.addEventListener("mousemove", function (e) { mostrarTooltip(e, r.dataset.tip); });
+      r.addEventListener("mouseleave", ocultarTooltip);
+    });
+  }
+
+  function renderProg() {
+    if (vistaActual !== "prog") return;
+    var vacio = document.getElementById("prog-vacio");
+    var conBloque = !!PROG_INI;
+    vacio.hidden = conBloque;
+    document.getElementById("prog-contenido").hidden = !conBloque;
+    document.getElementById("prog-editar-bloque").hidden = !conBloque;
+    document.getElementById("prog-nuevo-bloque").hidden = !conBloque;
+    document.getElementById("prog-panel-bibl").hidden = !conBloque;
+    if (!conBloque) { document.getElementById("prog-titulo").textContent = "Bloque"; document.getElementById("prog-rango").textContent = ""; document.getElementById("prog-sub").textContent = ""; }
+    if (!conBloque) return;
+    var sems = semanasProg();
+    var totKm = sems.reduce(function (a, s) { return a + s.km; }, 0);
+    var totMin = sems.reduce(function (a, s) { return a + s.min; }, 0);
+    var totTss = sems.reduce(function (a, s) { return a + s.tss; }, 0);
+    var pico = sems.reduce(function (a, s) { return s.km > a.km ? s : a; }, sems[0]);
+    pintarTiles("prog-kpis", [
+      ["Km previstos", fmtKm(totKm)],
+      ["Horas", fmtHoras(totMin)],
+      ["TSS medio / semana", Math.round(totTss / N_SEM)],
+      ["Semana pico", "S" + pico.num + " · " + Math.round(pico.km) + " km"]
+    ]);
+    graficaSemanas("prog-graf-km", sems, "km", "var(--accent-2)", true, " km", 20);
+    graficaSemanas("prog-graf-tss", sems, "tss", "var(--accent)", false, "", 100);
+    renderListaSemanas(sems);
+  }
+
+  function renderListaSemanas(sems) {
+    var cont = document.getElementById("prog-semanas");
+    if (!progCargado) {
+      cont.innerHTML = '<p class="feedback-vacio">' + (db ? "Cargando la programación…" : "Sin conexión: la programación se ve cuando la página está sincronizada.") + '</p>';
+      return;
+    }
+    var abiertas = {};
+    cont.querySelectorAll("details.sem").forEach(function (d) { abiertas[d.dataset.sem] = d.open; });
+    var primeraVez = !cont.querySelector("details.sem");
+    cont.innerHTML = "";
+    var hoyISO = fechaISO(hoy);
+    sems.forEach(function (s) {
+      var det = document.createElement("details");
+      det.className = "sem" + (s.esHoy ? " hoy" : "");
+      det.dataset.sem = String(s.num);
+      det.open = primeraVez ? s.esHoy : !!abiertas[String(s.num)];
+
+      var sum = document.createElement("summary");
+      var num = document.createElement("span"); num.className = "sem-num"; num.textContent = "S" + s.num;
+      var info = document.createElement("span"); info.className = "sem-info";
+      var fch = document.createElement("span"); fch.className = "sem-fechas"; fch.textContent = s.rango;
+      var fs = document.createElement("span"); fs.className = "sem-fase"; fs.textContent = s.fase + (CARRERAS[s.i] ? " · carrera " + CARRERAS[s.i] : "");
+      info.appendChild(fch); info.appendChild(fs);
+      var tot = document.createElement("span"); tot.className = "sem-totales mono";
+      tot.innerHTML = "<b>" + fmtKm(s.km) + " km</b> · " + fmtHoras(s.min) + " · TSS " + Math.round(s.tss);
+      var E = window.LOP_EDITOR;
+      var pctSem = E ? E.cumplimientoSemana(s.dias, workouts) : null;
+      if (pctSem != null) {
+        var cs = document.createElement("span");
+        cs.className = "sem-cumpl " + (pctSem >= 80 ? "ok" : pctSem >= 50 ? "corto" : "no");
+        cs.textContent = pctSem + "%";
+        cs.title = "Cumplimiento de lo previsto hasta hoy (por tiempo)";
+        tot.appendChild(cs);
+      }
+      sum.appendChild(num); sum.appendChild(info); sum.appendChild(tot);
+      det.appendChild(sum);
+
+      var lista = document.createElement("div"); lista.className = "sem-dias";
+      if (E && db) {
+        var barra = document.createElement("div"); barra.className = "sem-barra";
+        var bCopia = document.createElement("button"); bCopia.type = "button"; bCopia.className = "lpe-accion"; bCopia.textContent = "Copiar semana a…";
+        bCopia.addEventListener("click", function () { E.copiarSemana(s.fIni); });
+        barra.appendChild(bCopia);
+        lista.appendChild(barra);
+      }
+      s.dias.forEach(function (dd, j) {
+        var doc = dd.doc;
+        var accDia = null;
+        var fila = document.createElement("div");
+        fila.className = "fila-dia" + (dd.fecha === hoyISO ? " hoy" : "");
+        var fe = document.createElement("span"); fe.className = "fd-fecha";
+        fe.innerHTML = "<b>" + DIAS_CORTO[j] + "</b>" + formatoCorto(dd.date);
+        var tipo = doc.tipo || "descanso";
+        var chip = document.createElement("span"); chip.className = "chip-tipo t-" + tipo; chip.textContent = TIPO_TXT[tipo] || tipo;
+        var cu = document.createElement("div"); cu.className = "fd-cuerpo";
+        var st = document.createElement("strong"); st.textContent = doc.titulo || "Sin planificar";
+        cu.appendChild(st);
+        if (doc.resumen_pasos) {
+          var rp = document.createElement("p"); rp.className = "fd-pasos"; rp.textContent = doc.resumen_pasos; cu.appendChild(rp);
+          if (E && doc.pasos) { var gp = document.createElement("div"); gp.className = "fd-graf"; gp.innerHTML = E.graficaPasos(doc.pasos, tipo, { alto: 30 }); cu.appendChild(gp); }
+        }
+        if (doc.ejercicios && doc.ejercicios.length && window.LOP_FUERZA) {
+          var fz = document.createElement("p"); fz.className = "fd-fuerza"; fz.textContent = window.LOP_FUERZA.resumenLargo(doc.ejercicios); cu.appendChild(fz);
+        }
+        if (doc.plan_texto && !(tipo === "descanso" && doc.plan_texto.length < 60)) {
+          var pp = document.createElement("p"); pp.textContent = doc.plan_texto; cu.appendChild(pp);
+        }
+        if (E) {
+          var cp = E.cumplimiento(dd.fecha, doc, workouts);
+          if (cp.clase) {
+            fila.classList.add("c-" + cp.clase);
+            var cl = document.createElement("span"); cl.className = "lpe-cumpl " + cp.clase; cl.textContent = cp.texto; cu.appendChild(cl);
+          }
+          if (db) {
+            var accDia = E.accionesDia(dd.fecha, doc);
+            E.hacerArrastrableDia(fila, dd.fecha, doc);
+            E.hacerDestino(fila, dd.fecha);
+          }
+        }
+        var nm = document.createElement("span"); nm.className = "fd-num mono";
+        var partes = [];
+        if (doc.km_plan) partes.push(fmtKm(doc.km_plan) + " km");
+        if (doc.min_plan) partes.push(doc.min_plan + "'");
+        if (doc.tss_plan) partes.push("TSS " + doc.tss_plan);
+        nm.textContent = partes.join(" · ");
+        fila.appendChild(fe); fila.appendChild(chip); fila.appendChild(cu); fila.appendChild(nm);
+        if (accDia) fila.appendChild(accDia);
+        lista.appendChild(fila);
+      });
+      det.appendChild(lista);
+      cont.appendChild(det);
+    });
+  }
+
+  function conEditor(fn) { return function () { if (window.LOP_EDITOR && db) fn(window.LOP_EDITOR); }; }
+  document.getElementById("prog-editar-bloque").addEventListener("click", conEditor(function (E) { E.abrirBloque(false); }));
+  document.getElementById("prog-nuevo-bloque").addEventListener("click", conEditor(function (E) { E.abrirBloque(true); }));
+  document.getElementById("prog-crear-bloque").addEventListener("click", conEditor(function (E) { E.abrirBloque(true); }));
+  document.getElementById("prog-panel-bibl").addEventListener("click", conEditor(function (E) { E.togglePanel(); }));
+
+  document.getElementById("prog-expandir").addEventListener("click", function () {
+    var ds = document.querySelectorAll("#prog-semanas details.sem");
+    var algunaCerrada = Array.prototype.some.call(ds, function (d) { return !d.open; });
+    ds.forEach(function (d) { d.open = algunaCerrada; });
+    this.textContent = algunaCerrada ? "Cerrar todas" : "Abrir todas";
+  });
+
+
+  // ---------------- INICIO / PERFIL ----------------
+  var perfil = null;
+  var perfilSuscrito = false;
+  var DIAS_SEM_LARGO = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+  function suscribirPerfil() {
+    if (!db || perfilSuscrito) return;
+    perfilSuscrito = true;
+    db.collection("perfil").onSnapshot(function (snap) {
+      var p = null;
+      snap.docs.forEach(function (d) { if (d.id === "yo") p = d.data(); });
+      perfil = p;
+      encLocal = {};
+      configurarBloque(p);
+      if (vistaActual === "prog") { suscribirProg(); renderProg(); }
+      pintarFoto();
+      pintarPortada();
+      renderInicio();
+    }, function () { renderInicio(); });
+  }
+
+  function el(tag, cls, txt) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt != null) e.textContent = txt;
+    return e;
+  }
+
+
+  // ---------------- FOTO, PORTADA Y BIO (assets + db) ----------------
+  var assetsNs = null;
+  var fotoBtn = document.getElementById("pf-foto-btn");
+  var fotoInput = document.getElementById("pf-foto-input");
+  var fotoEl = document.getElementById("pf-foto");
+  var fotoMsg = document.getElementById("pf-foto-msg");
+  var portada = document.getElementById("pf-portada");
+  var portadaBtn = document.getElementById("pf-portada-btn");
+  var portadaInput = document.getElementById("pf-portada-input");
+  var portadaAjustar = document.getElementById("pf-portada-ajustar");
+  var fotoAjustar = document.getElementById("pf-foto-ajustar");
+  var encPanel = document.getElementById("pf-encuadre");
+  var zoomInput = document.getElementById("pf-zoom");
+  var posXInput = document.getElementById("pf-posx");
+  var posYInput = document.getElementById("pf-posy");
+  var bioEl = document.getElementById("pf-bio");
+  var bioEditar = document.getElementById("pf-bio-editar");
+  var bioForm = document.getElementById("pf-bio-form");
+  var bioInput = document.getElementById("pf-bio-input");
+  var lemaInput = document.getElementById("pf-lema-input");
+  var bioCont = document.getElementById("pf-bio-cont");
+  var bioGuardar = document.getElementById("pf-bio-guardar");
+  var editandoBio = false;
+
+  // Cada imagen guarda su encuadre en el perfil: {x, y} en % (punto de la foto que queda centrado) y z (zoom)
+  var IMG = {
+    foto: { el: fotoEl, campo: "foto_id", encCampo: "foto_encuadre", porDefecto: "icons/avatar.svg", nombre: "foto", maxLado: 1200 },
+    portada: { el: portada, campo: "portada_id", encCampo: "portada_encuadre", porDefecto: null, nombre: "portada", maxLado: 2400 }
+  };
+  var ajustando = null;   // "foto" | "portada" | null
+  var encTemp = null;     // encuadre mientras se ajusta
+  var arCache = {};
+
+  var encLocal = {};   // encuadre recién guardado, hasta que llegue el snapshot
+  function num(v, d) { return typeof v === "number" && isFinite(v) ? v : d; }
+  function encGuardado(tipo) {
+    if (encLocal[tipo]) return { x: encLocal[tipo].x, y: encLocal[tipo].y, z: encLocal[tipo].z };
+    var p = perfil || {}, o = p[IMG[tipo].encCampo] || {};
+    return {
+      x: num(p[tipo + "_x"], num(o.x, 50)),
+      y: num(p[tipo + "_y"], num(o.y, 50)),
+      z: num(p[tipo + "_z"], num(o.z, 1))
+    };
+  }
+  function camposEnc(tipo, e) {
+    var c = {};
+    c[tipo + "_x"] = Math.round(e.x * 10) / 10;
+    c[tipo + "_y"] = Math.round(e.y * 10) / 10;
+    c[tipo + "_z"] = Math.round(e.z * 100) / 100;
+    return c;
+  }
+  function urlDe(tipo) {
+    var c = IMG[tipo];
+    return perfil && perfil[c.campo] ? window.LOP_URL_ASSET(perfil[c.campo]) : c.porDefecto;
+  }
+  function cargarAR(url, cb) {
+    if (arCache[url]) { cb(arCache[url]); return; }
+    var im = new Image();
+    im.onload = function () { arCache[url] = im.naturalWidth / im.naturalHeight; cb(arCache[url]); };
+    im.onerror = function () { cb(null); };
+    im.src = url;
+  }
+  // tamaño del fondo en % del ancho de la caja para que "cubra" y luego aplique el zoom
+  function anchoPct(el, ar, z) {
+    var box = el.clientWidth / Math.max(1, el.clientHeight);
+    return 100 * z * Math.max(1, ar / box);
+  }
+  function aplicar(tipo, url, e) {
+    var el = IMG[tipo].el;
+    if (!url) {
+      el.style.backgroundImage = ""; el.style.backgroundSize = ""; el.style.backgroundPosition = "";
+      if (tipo === "portada") actualizarBotonesPortada(false);
+      return;
+    }
+    el.style.backgroundImage = 'url("' + url + '")';
+    el.style.backgroundRepeat = "no-repeat";
+    el.style.backgroundPosition = e.x + "% " + e.y + "%";
+    cargarAR(url, function (ar) {
+      if (!ar) {
+        if (tipo === "foto" && url !== "icons/avatar.svg") aplicar("foto", "icons/avatar.svg", { x: 50, y: 50, z: 1 });
+        return;
+      }
+      el._ar = ar; el._url = url;
+      el.style.backgroundSize = anchoPct(el, ar, e.z) + "% auto";
+    });
+    if (tipo === "portada") actualizarBotonesPortada(true);
+  }
+  function pintar(tipo) {
+    if (ajustando === tipo) return;
+    aplicar(tipo, urlDe(tipo), encGuardado(tipo));
+  }
+  function pintarFoto() { pintar("foto"); }
+  function pintarPortada() { pintar("portada"); }
+  function actualizarBotonesPortada(conImagen) {
+    document.getElementById("pf-portada-btn-txt").textContent = conImagen ? "Cambiar portada" : "Añadir portada";
+    portadaAjustar.hidden = !assetsNs || !conImagen;
+  }
+  window.addEventListener("resize", function () {
+    ["foto", "portada"].forEach(function (t) {
+      var el = IMG[t].el, e = ajustando === t ? encTemp : encGuardado(t);
+      if (el._ar) el.style.backgroundSize = anchoPct(el, el._ar, e.z) + "% auto";
+    });
+  });
+
+  function mensajeFoto(txt, esError) {
+    fotoMsg.textContent = txt || "";
+    fotoMsg.classList.toggle("error", !!esError);
+  }
+  // solo quien puede editar LØP recibe "assets": lo usamos para mostrar los controles de edición
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("assets").then(function (ns) {
+      assetsNs = ns;
+      if (ns) {
+        fotoBtn.hidden = false; portadaBtn.hidden = false; fotoAjustar.hidden = false;
+        if (!editandoBio) bioEditar.hidden = false;
+        actualizarBotonesPortada(!!urlDe("portada"));
+      }
+    }).catch(function () {});
+  }
+  fotoBtn.addEventListener("click", function () { fotoInput.value = ""; fotoInput.click(); });
+  portadaBtn.addEventListener("click", function () { portadaInput.value = ""; portadaInput.click(); });
+
+  // ---- modo encuadre: arrastrar + zoom ----
+  function entrarAjuste(tipo) {
+    if (ajustando && ajustando !== tipo) salirAjuste(false);
+    var el = IMG[tipo].el;
+    if (!el._url) { mensajeFoto("Primero sube una imagen.", true); return; }
+    ajustando = tipo;
+    encTemp = encGuardado(tipo);
+    el.classList.add("ajustando");
+    zoomInput.value = String(encTemp.z);
+    posXInput.value = String(encTemp.x); posYInput.value = String(encTemp.y);
+    document.getElementById("pf-enc-txt").textContent = tipo === "foto" ? "Arrastra la foto de perfil para encuadrarla" : "Arrastra la portada para encuadrarla";
+    encPanel.hidden = false;
+  }
+  function salirAjuste(guardado) {
+    if (!ajustando) return;
+    var tipo = ajustando;
+    IMG[tipo].el.classList.remove("ajustando", "arrastrando");
+    ajustando = null; encTemp = null;
+    encPanel.hidden = true;
+    if (!guardado) pintar(tipo);
+  }
+  function clamp(v) { return Math.max(0, Math.min(100, v)); }
+  function moverEncuadre(dx, dy, base) {
+    var el = IMG[ajustando].el, ar = el._ar;
+    var cw = el.clientWidth, ch = el.clientHeight;
+    var w = cw * anchoPct(el, ar, encTemp.z) / 100, h = w / ar;
+    var sobraX = w - cw, sobraY = h - ch;
+    if (sobraX > 0.5) encTemp.x = clamp(base.x - dx / sobraX * 100);
+    if (sobraY > 0.5) encTemp.y = clamp(base.y - dy / sobraY * 100);
+    el.style.backgroundPosition = encTemp.x + "% " + encTemp.y + "%";
+    posXInput.value = String(encTemp.x); posYInput.value = String(encTemp.y);
+  }
+  var arrastre = null;
+  function puntoDe(ev) {
+    var t = ev.touches && ev.touches[0];
+    return t ? { x: t.clientX, y: t.clientY } : { x: ev.clientX, y: ev.clientY };
+  }
+  function empezarArrastre(tipo, ev) {
+    if (ajustando !== tipo) return;
+    if (ev.target.closest && ev.target.closest("button, input")) return;
+    if (ev.cancelable) ev.preventDefault();
+    var pt = puntoDe(ev);
+    arrastre = { x: pt.x, y: pt.y, base: { x: encTemp.x, y: encTemp.y } };
+    IMG[tipo].el.classList.add("arrastrando");
+  }
+  function seguirArrastre(ev) {
+    if (!arrastre || !ajustando) return;
+    if (ev.cancelable) ev.preventDefault();
+    var pt = puntoDe(ev);
+    moverEncuadre(pt.x - arrastre.x, pt.y - arrastre.y, arrastre.base);
+  }
+  function terminarArrastre() {
+    if (!arrastre) return;
+    arrastre = null;
+    if (ajustando) IMG[ajustando].el.classList.remove("arrastrando");
+  }
+  ["foto", "portada"].forEach(function (tipo) {
+    var el = IMG[tipo].el;
+    el.addEventListener("mousedown", function (ev) { empezarArrastre(tipo, ev); });
+    el.addEventListener("touchstart", function (ev) { empezarArrastre(tipo, ev); }, { passive: false });
+  });
+  window.addEventListener("mousemove", seguirArrastre);
+  window.addEventListener("touchmove", seguirArrastre, { passive: false });
+  window.addEventListener("mouseup", terminarArrastre);
+  window.addEventListener("touchend", terminarArrastre);
+  window.addEventListener("touchcancel", terminarArrastre);
+  function aplicarPosSliders() {
+    if (!ajustando) return;
+    encTemp.x = parseFloat(posXInput.value); encTemp.y = parseFloat(posYInput.value);
+    IMG[ajustando].el.style.backgroundPosition = encTemp.x + "% " + encTemp.y + "%";
+  }
+  posXInput.addEventListener("input", aplicarPosSliders);
+  posYInput.addEventListener("input", aplicarPosSliders);
+  zoomInput.addEventListener("input", function () {
+    if (!ajustando) return;
+    var el = IMG[ajustando].el;
+    encTemp.z = parseFloat(zoomInput.value) || 1;
+    el.style.backgroundSize = anchoPct(el, el._ar, encTemp.z) + "% auto";
+  });
+  portadaAjustar.addEventListener("click", function () { entrarAjuste("portada"); });
+  fotoAjustar.addEventListener("click", function () { entrarAjuste("foto"); });
+  document.getElementById("pf-enc-cancelar").addEventListener("click", function () { salirAjuste(false); });
+  document.getElementById("pf-enc-guardar").addEventListener("click", function () {
+    if (!ajustando || !db) return;
+    var tipo = ajustando, btn = this;
+    var guardar = { x: encTemp.x, y: encTemp.y, z: encTemp.z };
+    btn.disabled = true;
+    db.doc("perfil/yo").update(camposEnc(tipo, guardar)).then(function () {
+      encLocal[tipo] = guardar;
+      salirAjuste(true);
+      mensajeFoto("Encuadre guardado");
+      setTimeout(function () { mensajeFoto(""); }, 2500);
+    }).catch(function (err) {
+      if (window.console) console.error("[LØP] guardar encuadre", err);
+      mensajeFoto("No se pudo guardar el encuadre (" + ((err && (err.code || err.message)) || "error") + "). Prueba otra vez.", true);
+    }).then(function () { btn.disabled = false; });
+  });
+
+  // ---- subida: se guarda la foto entera (reducida) para poder encuadrarla después ----
+  function prepararImagen(file, maxLado) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var W = img.naturalWidth, H = img.naturalHeight;
+        var esc = Math.min(1, maxLado / Math.max(W, H));
+        var c = document.createElement("canvas"); c.width = Math.round(W * esc); c.height = Math.round(H * esc);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { b ? resolve(b) : reject(new Error("canvas")); }, "image/jpeg", 0.86);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("decode")); };
+      img.src = url;
+    });
+  }
+  function textoError(err) {
+    var code = err && err.code;
+    if (err && err.message === "decode") return "No se puede leer esa imagen. Usa una foto JPG o PNG.";
+    if (code === "too_large") return "La foto pesa demasiado. Prueba con otra más pequeña.";
+    if (code === "rate_limited") return "Demasiados intentos seguidos. Espera un momento.";
+    if (code === "quota_or_state") return "No queda espacio para más fotos en LØP.";
+    if (code === "not_granted" || code === "capability_disabled") return "Desde esta vista no se pueden subir fotos.";
+    return "No se pudo guardar. Prueba otra vez.";
+  }
+  function subirImagen(tipo, input, boton) {
+    var c = IMG[tipo];
+    var file = input.files && input.files[0];
+    if (!file || !assetsNs || !db) return;
+    if (ajustando) salirAjuste(false);
+    boton.disabled = true;
+    mensajeFoto("Subiendo " + c.nombre + "…");
+    var anterior = perfil && perfil[c.campo];
+    var centro = { x: 50, y: 50, z: 1 };
+    prepararImagen(file, c.maxLado).then(function (blob) {
+      return assetsNs.upload(blob, { type: "image/jpeg" });
+    }).then(function (res) {
+      var cambio = camposEnc(tipo, centro); cambio[c.campo] = res.id;
+      return db.doc("perfil/yo").update(cambio).then(function () {
+        encLocal[tipo] = centro;
+        aplicar(tipo, res.url, centro);
+        if (anterior && anterior !== res.id) { assetsNs.delete(anterior).catch(function () {}); }
+        mensajeFoto("");
+        // directamente al modo encuadre para colocarla
+        setTimeout(function () { entrarAjuste(tipo); }, 300);
+      });
+    }).catch(function (err) {
+      mensajeFoto(textoError(err), true);
+      pintar(tipo);
+    }).then(function () { boton.disabled = false; });
+  }
+  fotoInput.addEventListener("change", function () { subirImagen("foto", fotoInput, fotoBtn); });
+  portadaInput.addEventListener("change", function () { subirImagen("portada", portadaInput, portadaBtn); });
+  pintarFoto();
+
+  // titular + "sobre mí" editables
+  function contarBio() { bioCont.textContent = bioInput.value.length + "/300"; }
+  bioInput.addEventListener("input", contarBio);
+  bioEditar.addEventListener("click", function () {
+    editandoBio = true;
+    lemaInput.value = (perfil && perfil.lema) || "";
+    bioInput.value = (perfil && (perfil.bio != null ? perfil.bio : perfil.ubicacion)) || "";
+    contarBio();
+    bioForm.hidden = false; bioEditar.hidden = true; bioEl.hidden = true;
+    bioInput.focus();
+  });
+  function cerrarBio() {
+    editandoBio = false;
+    bioForm.hidden = true; bioEl.hidden = false; bioEditar.hidden = !assetsNs;
+  }
+  document.getElementById("pf-bio-cancelar").addEventListener("click", cerrarBio);
+  bioForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!db) return;
+    bioGuardar.disabled = true;
+    db.doc("perfil/yo").update({ lema: lemaInput.value.trim(), bio: bioInput.value.trim() }).then(function () {
+      cerrarBio();
+      mensajeFoto("Perfil guardado");
+      setTimeout(function () { mensajeFoto(""); }, 2500);
+    }).catch(function () {
+      mensajeFoto("No se pudo guardar el perfil. Prueba otra vez.", true);
+    }).then(function () { bioGuardar.disabled = false; });
+  });
+
+  function renderInicio() {
+    if (vistaActual !== "inicio") return;
+    var p = perfil;
+    if (!p) {
+      document.getElementById("pf-lema").textContent = db ? "Cargando datos…" : "Sin conexión: el perfil se ve cuando la página está sincronizada.";
+      return;
+    }
+    document.getElementById("pf-nombre").textContent = p.nombre || "Tu perfil";
+    document.getElementById("pf-lema").textContent = p.lema || "";
+    bioEl.textContent = p.bio != null ? p.bio : (p.ubicacion || "");
+
+    // datos rápidos (VO2max: último registrado por el reloj)
+    var conVo2 = workouts.filter(function (w) { return w.vo2max != null; }).sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; });
+    var datos = [
+      ["Peso", p.peso_kg ? p.peso_kg + " <small>kg</small>" : "–"],
+      ["FC umbral", (p.fc_estimada ? "~" : "") + (p.fc_umbral || "–") + " <small>ppm</small>"],
+      ["FC máx", (p.fc_estimada ? "~" : "") + (p.fc_max || "–") + " <small>ppm</small>"],
+      ["VO2max", conVo2.length ? conVo2[0].vo2max.toFixed(1).replace(".", ",") + " <small>reloj</small>" : "–"]
+    ];
+    var cd = document.getElementById("pf-datos"); cd.innerHTML = "";
+    datos.forEach(function (d) {
+      var b = el("div", "dato"); b.appendChild(el("div", "etq", d[0]));
+      var v = el("div", "val"); v.innerHTML = d[1]; b.appendChild(v); cd.appendChild(b);
+    });
+
+    // objetivos con cuenta atrás
+    var co = document.getElementById("pf-objetivos"); co.innerHTML = "";
+    var hoy0 = new Date(hoy); hoy0.setHours(0, 0, 0, 0);
+    (p.objetivos || []).forEach(function (o) {
+      var f = parseISO(o.fecha);
+      var faltan = Math.round((f - hoy0) / 86400000);
+      var c = el("div", "obj-card");
+      var top = el("div", "obj-top");
+      top.appendChild(el("div", "obj-dist", o.distancia));
+      var cu = el("div", "obj-cuenta");
+      if (faltan > 0) { var bb = el("b", null, String(faltan)); cu.appendChild(bb); cu.appendChild(document.createTextNode(faltan === 1 ? "día" : "días")); }
+      else if (faltan === 0) { cu.appendChild(el("b", null, "Hoy")); }
+      else { cu.appendChild(el("b", null, "✓")); cu.appendChild(document.createTextNode("hecha")); }
+      top.appendChild(cu); c.appendChild(top);
+      c.appendChild(el("div", "obj-nombre", o.nombre));
+      c.appendChild(el("div", "obj-meta", DIAS_SEM_LARGO[f.getDay()] + " " + formatoCorto(f) + " " + f.getFullYear() + (o.lugar ? " · " + o.lugar : "")));
+      var fila = el("div", "obj-fila");
+      [["Objetivo", o.objetivo], ["Ritmo", o.ritmo], ["Referencia", o.referencia]].forEach(function (x) {
+        if (!x[1]) return;
+        var d = el("div", null, x[0]); d.appendChild(el("b", null, x[1])); fila.appendChild(d);
+      });
+      c.appendChild(fila);
+      co.appendChild(c);
+    });
+
+    // bloque
+    var bl = p.bloque || {};
+    document.getElementById("pf-bloque-titulo").textContent = bl.titulo || "El bloque";
+    if (bl.inicio && bl.fin) {
+      var bi = parseISO(bl.inicio), bf = parseISO(bl.fin);
+      var semActual = Math.floor((hoy0 - lunesDe(bi)) / (7 * 86400000)) + 1;
+      var totalSem = (bl.fases || []).reduce(function (a, f) { return a + f.semanas; }, 0) || 16;
+      var txtSem = semActual >= 1 && semActual <= totalSem ? " · semana " + semActual + " de " + totalSem : "";
+      document.getElementById("pf-bloque-rango").textContent = formatoCorto(bi) + " " + bi.getFullYear() + " → " + formatoCorto(bf) + " " + bf.getFullYear() + txtSem;
+    }
+    document.getElementById("pf-bloque-resumen").textContent = bl.resumen || "";
+    var cf = document.getElementById("pf-fases"); cf.innerHTML = "";
+    var acum = 0;
+    (bl.fases || []).forEach(function (f, i) {
+      var seg = el("div", "fase-seg f" + (i + 1));
+      seg.style.flex = f.semanas + " 1 0";
+      seg.appendChild(el("i"));
+      seg.appendChild(el("span", null, f.nombre));
+      seg.appendChild(el("small", null, f.semanas === 1 ? "S" + (acum + 1) : "S" + (acum + 1) + "-" + (acum + f.semanas)));
+      seg.title = f.nombre + " · " + f.semanas + (f.semanas === 1 ? " semana" : " semanas");
+      acum += f.semanas;
+      cf.appendChild(seg);
+    });
+    var ce = document.getElementById("pf-estructura"); ce.innerHTML = "";
+    (bl.estructura || []).forEach(function (d) {
+      var x = el("div", "est-dia"); x.appendChild(el("b", null, d.dia)); x.appendChild(el("span", null, d.que)); ce.appendChild(x);
+    });
+
+    // ritmos
+    var tr = document.getElementById("pf-ritmos"); tr.innerHTML = "";
+    (p.ritmos || []).forEach(function (r) {
+      var fila = el("tr");
+      var t1 = el("td"); t1.appendChild(el("span", "clave", r.clave)); t1.appendChild(document.createTextNode(r.nombre));
+      if (r.nota) t1.appendChild(el("span", "sub", r.nota));
+      fila.appendChild(t1);
+      fila.appendChild(el("td", "num arr", r.arranque));
+      fila.appendChild(el("td", "num obj", r.objetivo));
+      tr.appendChild(fila);
+    });
+    document.getElementById("pf-ritmos-nota").textContent = p.ritmos_nota || "";
+
+    // zonas FC
+    var cz = document.getElementById("pf-zonas"); cz.innerHTML = "";
+    var escMin = 110, escMax = p.fc_max || 190;
+    (p.zonas || []).forEach(function (z, i) {
+      var fila = el("div", "zona");
+      fila.appendChild(el("span", "zt", z.z));
+      fila.appendChild(el("span", "zn", z.nombre));
+      var rango = z.min == null ? "< " + (z.max + 1) : (z.max == null ? "≥ " + z.min : z.min + "-" + z.max);
+      fila.appendChild(el("span", "zr", rango));
+      var bar = el("div", "zbar"); var tramo = el("i");
+      var a = z.min == null ? escMin : z.min, b = z.max == null ? escMax : z.max;
+      tramo.style.left = Math.max(0, (a - escMin) / (escMax - escMin) * 100) + "%";
+      tramo.style.width = Math.max(2, (b - a) / (escMax - escMin) * 100) + "%";
+      tramo.style.opacity = String(0.3 + i * 0.175);
+      bar.appendChild(tramo); fila.appendChild(bar);
+      if (z.uso) fila.appendChild(el("span", "zu", z.uso));
+      cz.appendChild(fila);
+    });
+    document.getElementById("pf-zonas-nota").textContent = p.fc_estimada
+      ? (p.zonas_nota || "Estimadas (FC umbral ~" + p.fc_umbral + ", máx ~" + p.fc_max + "). Se confirman con un test de umbral de 30'.")
+      : "FC umbral " + p.fc_umbral + " · FC máx " + p.fc_max + ".";
+
+    // marcas
+    var cm = document.getElementById("pf-marcas"); cm.innerHTML = "";
+    (p.marcas || []).forEach(function (m) {
+      var x = el("div", "marca-pb");
+      x.appendChild(el("div", "mp", m.prueba)); x.appendChild(el("div", "mt", m.tiempo)); x.appendChild(el("div", "md", m.detalle));
+      cm.appendChild(x);
+    });
+
+    // temporada montaña
+    var ct = document.getElementById("pf-temporada"); ct.innerHTML = "";
+    (p.temporada || []).forEach(function (t) {
+      var f = parseISO(t.fecha);
+      var x = el("div", "temp-fila");
+      var iz = el("div"); iz.appendChild(el("b", null, t.nombre)); iz.appendChild(el("div", "tf", formatoCorto(f) + " " + f.getFullYear()));
+      x.appendChild(iz);
+      x.appendChild(el("div", "tt", t.tiempo));
+      x.appendChild(el("div", "td", fmtKm(t.km) + " km · " + Number(t.desnivel).toLocaleString("es-ES") + " m D+" + (t.nota ? " · " + t.nota : "")));
+      ct.appendChild(x);
+    });
+  }
+
+  function mostrarVista(v) {
+    vistaActual = v;
+    document.getElementById("vista-inicio").hidden = v !== "inicio";
+    document.getElementById("vista-semana").hidden = v !== "semana";
+    document.getElementById("vista-prog").hidden = v !== "prog";
+    var vSalud = document.getElementById("vista-salud"); if (vSalud) vSalud.hidden = v !== "salud";
+    var vBibl = document.getElementById("vista-bibl"); if (vBibl) vBibl.hidden = v !== "bibl";
+    if (window.LOP_EDITOR) { window.LOP_EDITOR.mostrarBiblioteca(v === "bibl"); if (v !== "prog") window.LOP_EDITOR.cerrarPanel(); }
+    document.querySelectorAll(".tabs button").forEach(function (b) {
+      var act = b.dataset.vista === v;
+      b.classList.toggle("activo", act);
+      b.setAttribute("aria-selected", act ? "true" : "false");
+    });
+    try { localStorage.setItem("lop-vista", v); } catch (e) {}
+    if (v === "prog") { suscribirProg(); renderProg(); }
+    if (v === "inicio") { suscribirPerfil(); renderInicio(); }
+    try { document.dispatchEvent(new CustomEvent("lop-vista", { detail: v })); } catch (e) {}
+  }
+  document.querySelectorAll(".tabs button").forEach(function (b) {
+    b.addEventListener("click", function () { mostrarVista(b.dataset.vista); });
+  });
+
+  iniciar();
+  (function () {
+    var inicial = "inicio";
+    var porHash = { "#programacion": "prog", "#semana": "semana", "#inicio": "inicio", "#salud": "salud", "#biblioteca": "bibl" };
+    if (porHash[location.hash]) inicial = porHash[location.hash];
+    else { try { var g = localStorage.getItem("lop-vista"); if (g === "prog" || g === "semana" || g === "inicio" || g === "salud" || g === "bibl") inicial = g; } catch (e) {} }
+    mostrarVista(inicial);
+  })();
+  document.getElementById("btn-salir").addEventListener("click", function () { window.LOP_SALIR(); });
+})();
+};
+</script>
+<script>if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }</script>
+</body>
+</html>
