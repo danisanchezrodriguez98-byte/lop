@@ -15,7 +15,7 @@
     r.setAttribute("data-tema", real);
     r.setAttribute("data-tema-modo", modo);
     var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute("content", real === "claro" ? "#f4f6f3" : "#0a0e0c");
+    if (m) m.setAttribute("content", real === "claro" ? "#ffffff" : "#0a0e0c");
     var b = document.getElementById("btn-tema");
     if (b) {
       var info = { auto: ["\uD83C\uDF13", "Automático (como el dispositivo)"], claro: ["\u2600\uFE0F", "Modo claro"], oscuro: ["\uD83C\uDF19", "Modo oscuro"] }[modo];
@@ -88,6 +88,7 @@
   :root {
     color-scheme: dark;
     --bg: #0a0e0c;
+    --pagina: var(--bg);
     --surface: #121712;
     --surface-2: #171d17;
     --border: #262d27;
@@ -111,10 +112,11 @@
   /* ===== Modo claro ===== */
   :root[data-tema="claro"] {
     color-scheme: light;
-    --bg: #f4f6f3;
+    --pagina: #ffffff;   /* fondo de la página: blanco puro */
+    --bg: #f6f8f7;       /* cajitas dentro de las tarjetas (campos, datos): casi blanco */
     --surface: #ffffff;
-    --surface-2: #eef2ee;
-    --border: #d6ddd7;
+    --surface-2: #f0f3f1;
+    --border: #d3dad5;
     --text-primary: #141a16;
     --text-secondary: #4d5952;
     --text-muted: #6f7a73;
@@ -129,7 +131,7 @@
     --warning: #b87400;
     --critical: #d63434;
     --grid: #e4e9e5;
-    --shadow: 0 1px 2px rgba(20,30,25,0.06), 0 8px 24px rgba(20,30,25,0.08);
+    --shadow: 0 1px 2px rgba(20,30,25,0.05), 0 4px 14px rgba(20,30,25,0.06);
     --piscina: #0b8799;
   }
   .btn-tema {
@@ -151,8 +153,9 @@
   .btn-tema:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
   * { box-sizing: border-box; }
+  html { background: var(--pagina); }
   body {
-    background: var(--bg);
+    background: var(--pagina);
     color: var(--text-primary);
     font-family: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
     padding-left: max(16px, env(safe-area-inset-left, 0px));
