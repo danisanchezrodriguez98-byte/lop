@@ -279,6 +279,17 @@
   .sm-aviso-caja p { margin: 0 0 4px; font-weight: 600; }
   .sm-aviso-caja button { font: inherit; font-weight: 700; padding: 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: pointer; }
   .sm-aviso-caja button.principal { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  /* Coach sin API (dentro de la ventana del día) */
+  .coach-caja { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 8px; }
+  .coach-fila { display: flex; flex-wrap: wrap; gap: 6px; }
+  .coach-estado { font-size: 12px; color: var(--good); }
+  .coach-estado:empty { display: none; }
+  .coach-estado.error { color: var(--critical); }
+  .coach-estado a { color: var(--accent-2); font-weight: 600; }
+  .dia-card textarea.coach-manual { font-size: 11px; max-height: 220px; overflow-y: auto; }
+  .coach-pegar { display: flex; flex-direction: column; gap: 6px; }
+  .coach-pegar[hidden], .coach-manual[hidden] { display: none; }
+  .lpe-accion.coach-principal { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   @media (max-width: 640px) {
     .sm-fondo { align-items: flex-end; padding: 0; }
     .sm-hoja { max-width: none; max-height: 92vh; max-height: 92dvh; border-radius: 18px 18px 0 0; border-bottom: none; transform: translateY(100%); transition: transform .22s ease; }
@@ -1174,7 +1185,7 @@ window.LOP_ARRANCAR = function () {
 
   function suscribirWorkouts() {
     db.collection("workouts").orderBy("fecha", "desc").limit(500).onSnapshot(function (snap) {
-      workouts = snap.docs.map(function (d) { return d.data(); }).filter(Boolean);
+      workouts = snap.docs.map(function (d) { var x = d.data(); if (x && idWorkout) idWorkout.set(x, d.id); return x; }).filter(Boolean);
       renderTodo();
       if (vistaActual === "prog") { suscribirProg(); renderProg(); }
       if (vistaActual === "inicio") { suscribirPerfil(); renderInicio(); }
@@ -1510,6 +1521,7 @@ window.LOP_ARRANCAR = function () {
   function construirDetalleDia(fecha, card) {
     var entrenosDia = workouts.filter(function (w) { return w.fecha === fecha; });
     var diaDoc = diasSemana[fecha] || {};
+    var cajasCoach = [];
 
       if (entrenosDia.length) {
         entrenosDia.forEach(function (w) {
@@ -1562,6 +1574,13 @@ window.LOP_ARRANCAR = function () {
 
             card.appendChild(caja);
           }
+
+          // Coach sin API: copiar el texto para Claude y guardar su respuesta
+          var coach = crearCoachEntreno(w, fecha, function () {
+            return { sens: taSens ? taSens.value : (diaDoc.sensaciones_texto || ""), rpe: valRow ? (parseInt(valRow.dataset.valor, 10) || 0) : (parseInt(diaDoc.rpe, 10) || 0) };
+          });
+          card.appendChild(coach.el);
+          cajasCoach.push(coach);
         });
       } else {
         var sinEntreno = document.createElement("div");
@@ -1692,7 +1711,8 @@ window.LOP_ARRANCAR = function () {
       var inicial = { titulo: inTitulo.value, plan: taPlan.value, sens: taSens.value, rpe: String(valActual) };
       function sucio() {
         return inTitulo.value !== inicial.titulo || taPlan.value !== inicial.plan ||
-          taSens.value !== inicial.sens || (valRow.dataset.valor || "0") !== inicial.rpe;
+          taSens.value !== inicial.sens || (valRow.dataset.valor || "0") !== inicial.rpe ||
+          cajasCoach.some(function (c) { return c.sucio(); });
       }
 
       function guardar() {
@@ -1711,6 +1731,8 @@ window.LOP_ARRANCAR = function () {
           return db.doc("dias/" + fecha).set(Object.assign({}, previo, datos));
         }).then(function () {
           inicial = { titulo: datos.titulo, plan: datos.plan_texto, sens: datos.sensaciones_texto, rpe: String(datos.rpe) };
+          // feedback del coach pegado y sin guardar: se guarda también
+          return Promise.all(cajasCoach.filter(function (c) { return c.sucio(); }).map(function (c) { return c.guardar(); }));
         });
       }
 
@@ -1729,6 +1751,261 @@ window.LOP_ARRANCAR = function () {
       });
 
     return { sucio: sucio, guardar: guardar };
+  }
+
+  // ---------------- COACH SIN API ----------------
+  // "Copiar para el coach" prepara un texto (instrucciones + datos) para pegarlo en Claude.
+  // "Guardar feedback" guarda en el entreno la respuesta que pegues. Nada se envía a ningún sitio solo.
+  var idWorkout = (typeof WeakMap === "function") ? new WeakMap() : null;
+  function idDeWorkout(w) { return (idWorkout && idWorkout.get(w)) || slugDoc(w.fecha, w.deporte); }
+
+  var INSTRUCCIONES_COACH = [
+    "Eres mi entrenador personal. Escribe el feedback de ESTE entreno concreto, en español de España, tuteándome, con tono cercano, motivador y honesto.",
+    "Reglas: un solo párrafo de 80 a 160 palabras, sin títulos, listas, markdown, emojis ni saludo. Concreto y basado en los datos (nada genérico). Cifras con coma decimal (8,5 km).",
+    "Compara lo realizado con lo previsto (km, minutos, ritmos o zonas de los pasos, TSS) y di si se cumplió. Comenta la FC media y máxima según mis zonas, la carga frente a los días anteriores, la RPE y las sensaciones, y mi estado (forma/fatiga, sueño, VFC, pulso en reposo) si hay datos. Termina con una idea útil para mañana o los próximos días según lo planificado. Ten en cuenta mis objetivos y la fase del bloque.",
+    "Sobre mis datos: reloj con pulso de brazo y sin potenciómetro (ignora vatios). En natación el pulso no es fiable: ignora pulso y TSS y usa la RPE. El altímetro barométrico puede inventarse desnivel en llano. La RPE es escala CR-10 (1-10); carga de sesión = RPE × minutos. Si falta la RPE, recuérdame en una frase que la apunte.",
+    "Devuelve SOLO el texto del feedback."
+  ].join("\n");
+
+  function sumarDiasISO(iso, n) { var d = parseISO(iso); d.setDate(d.getDate() + n); return fechaISO(d); }
+  function nfmt(v, dec) { var f = Math.pow(10, dec || 0); return String(Math.round(v * f) / f).replace(".", ","); }
+  function fechaLarga(iso) { var d = parseISO(iso); return DIAS_SEMANA[(d.getDay() + 6) % 7].toLowerCase() + " " + formatoCorto(d); }
+  function ritmoTxt(w) {
+    var s = w.tiempo_mov_s || w.duracion_s, km = w.distancia_km;
+    if (!s || !km || km < 0.3) return null;
+    var sk = s / km, m = Math.floor(sk / 60), ss = Math.round(sk % 60);
+    if (ss === 60) { m++; ss = 0; }
+    return m + ":" + pad(ss) + "/km";
+  }
+  function lineaWorkout(w) {
+    var p = [w.deporte + (w.subtipo && w.subtipo !== "General" ? " (" + w.subtipo + ")" : "")];
+    if (w.nombre) p.push("«" + w.nombre + "»");
+    if (w.distancia_km) p.push(nfmt(w.distancia_km, 2) + " km");
+    if (w.duracion_s) p.push(formatoDuracion(w.duracion_s) + (w.tiempo_mov_s && w.tiempo_mov_s < w.duracion_s - 60 ? " (en movimiento " + formatoDuracion(w.tiempo_mov_s) + ")" : ""));
+    var r = ritmoTxt(w); if (r && w.deporte === "Carrera") p.push("ritmo medio " + r);
+    if (w.fc_media) p.push("FC media " + Math.round(w.fc_media) + (w.fc_max ? " / máx " + Math.round(w.fc_max) : ""));
+    if (w.ascenso_m) p.push("desnivel +" + Math.round(w.ascenso_m) + " m");
+    if (w.tss) p.push("TSS " + Math.round(w.tss));
+    if (w.vo2max) p.push("VO2max est. " + nfmt(w.vo2max, 1));
+    return p.join(" · ");
+  }
+  function lineaPlan(doc) {
+    if (!doc) return "nada planificado";
+    var p = [];
+    if (doc.tipo) p.push(doc.tipo);
+    if (doc.titulo) p.push(doc.titulo);
+    var n = [];
+    if (doc.km_plan) n.push(fmtKm(doc.km_plan) + " km");
+    if (doc.min_plan) n.push(doc.min_plan + "'");
+    if (doc.tss_plan) n.push("TSS " + doc.tss_plan);
+    if (n.length) p.push(n.join(" · "));
+    if (doc.resumen_pasos) p.push("pasos: " + doc.resumen_pasos);
+    if (doc.ejercicios && doc.ejercicios.length && window.LOP_FUERZA) p.push("fuerza: " + window.LOP_FUERZA.resumenCorto(doc.ejercicios).replace(/\n/g, "; "));
+    if (doc.plan_texto) p.push("notas: " + doc.plan_texto.replace(/\s+/g, " "));
+    return p.length ? p.join(" · ") : "nada planificado";
+  }
+  function lineaSalud(b) {
+    var p = [];
+    if (b.sueno_s) p.push("sueño " + formatoDuracion(b.sueno_s) + (b.sueno_puntos ? " (" + Math.round(b.sueno_puntos) + " pts)" : ""));
+    if (b.vfc) p.push("VFC " + nfmt(b.vfc, 0));
+    if (b.fc_reposo) p.push("FC reposo " + Math.round(b.fc_reposo));
+    if (b.aptitud != null) p.push("aptitud " + nfmt(b.aptitud, 0));
+    if (b.fatiga != null) p.push("fatiga " + nfmt(b.fatiga, 0));
+    if (b.forma != null) p.push("forma " + nfmt(b.forma, 0));
+    return p.join(" · ");
+  }
+  function faseDelBloque(bl, fecha) {
+    if (!bl || !bl.inicio || !bl.fases || !bl.fases.length) return null;
+    var sem = Math.floor((parseISO(fecha) - lunesDe(parseISO(bl.inicio))) / (7 * 86400000));
+    if (sem < 0) return null;
+    var acc = 0;
+    for (var i = 0; i < bl.fases.length; i++) {
+      var f = bl.fases[i];
+      if (sem < acc + (f.semanas || 0)) return (bl.titulo ? bl.titulo + " · " : "") + "fase «" + (f.nombre || "") + "», semana " + (sem + 1) + " del bloque";
+      acc += f.semanas || 0;
+    }
+    return null;
+  }
+
+  // Devuelve una promesa con el texto completo para pegar en Claude
+  function textoParaCoach(w, fecha, sens, rpe) {
+    var pDias = db.collection("dias").where("fecha", ">=", sumarDiasISO(fecha, -7)).where("fecha", "<=", sumarDiasISO(fecha, 3)).get();
+    var pBien = db.collection("bienestar").where("fecha", ">=", sumarDiasISO(fecha, -6)).where("fecha", "<=", fecha).get();
+    var pPerfil = db.doc("perfil/yo").get();
+    return Promise.all([pDias, pBien, pPerfil]).then(function (r) {
+      var dias = {};
+      r[0].docs.forEach(function (d) { var x = d.data(); if (x && x.fecha) dias[x.fecha] = x; });
+      var bien = r[1].docs.map(function (d) { return d.data(); }).filter(Boolean)
+        .sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
+      var pf = r[2] && r[2].exists ? (r[2].data() || {}) : {};
+      var L = [INSTRUCCIONES_COACH, ""];
+      L.push("ENTRENO (" + fechaLarga(fecha) + "): " + lineaWorkout(w));
+      var otros = workouts.filter(function (x) { return x.fecha === fecha && x !== w; });
+      if (otros.length) L.push("Ese mismo día también: " + otros.map(lineaWorkout).join(" | "));
+      L.push("PREVISTO ESE DÍA: " + lineaPlan(dias[fecha]));
+      L.push("SENSACIONES: " + (sens && sens.trim() ? sens.trim().replace(/\s+/g, " ") : "no apuntadas") +
+        " · RPE: " + (rpe ? rpe + " (" + RPE_TEXTO[rpe] + ")" : "no apuntada"));
+      var fase = faseDelBloque(pf.bloque, fecha);
+      if (fase) L.push("MOMENTO DE LA TEMPORADA: " + fase);
+
+      L.push("", "SALUD (últimos 7 días):");
+      var hay = false;
+      bien.forEach(function (b) { var t = lineaSalud(b); if (t) { hay = true; L.push("- " + fechaLarga(b.fecha) + ": " + t); } });
+      if (!hay) L.push("- sin datos");
+
+      L.push("", "ÚLTIMOS 7 DÍAS (antes de este entreno):");
+      for (var i = 7; i >= 1; i--) {
+        var f = sumarDiasISO(fecha, -i);
+        var ws = workouts.filter(function (x) { return x.fecha === f; });
+        var t = ws.length ? ws.map(lineaWorkout).join(" | ") : "sin entreno";
+        if (dias[f] && dias[f].rpe) t += " · RPE " + dias[f].rpe;
+        L.push("- " + fechaLarga(f) + ": " + t);
+      }
+
+      L.push("", "PRÓXIMOS 3 DÍAS (planificado):");
+      for (var j = 1; j <= 3; j++) { var f2 = sumarDiasISO(fecha, j); L.push("- " + fechaLarga(f2) + ": " + lineaPlan(dias[f2])); }
+
+      var obj = (pf.objetivos || []).filter(function (o) { return !o.fecha || o.fecha >= fecha; });
+      if (obj.length) {
+        L.push("", "OBJETIVOS:");
+        obj.forEach(function (o) {
+          L.push("- " + [o.nombre, o.distancia, o.fecha ? fechaLarga(o.fecha) + " " + o.fecha.slice(0, 4) : null, o.objetivo].filter(Boolean).join(" · "));
+        });
+      }
+      if (pf.zonas && pf.zonas.length) {
+        L.push("", "MIS ZONAS DE FC: " + pf.zonas.map(function (z) {
+          return z.z + " " + (z.min != null ? z.min : "") + "–" + (z.max != null ? z.max : "");
+        }).join(" · "));
+      }
+      return L.join("\n");
+    });
+  }
+
+  // Copia al portapapeles. En iPhone hay que pedirlo en el mismo toque aunque el texto llegue después.
+  function copiarTexto(promesaTexto) {
+    if (navigator.clipboard && navigator.clipboard.write && typeof window.ClipboardItem === "function") {
+      try {
+        var item = new ClipboardItem({ "text/plain": promesaTexto.then(function (t) { return new Blob([t], { type: "text/plain" }); }) });
+        return navigator.clipboard.write([item]).catch(function () {
+          return promesaTexto.then(function (t) { return navigator.clipboard.writeText(t); });
+        });
+      } catch (e) { /* sigue abajo */ }
+    }
+    return promesaTexto.then(function (t) {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
+      throw new Error("sin portapapeles");
+    });
+  }
+
+  // Botones del coach para un entreno, dentro de la ventana del día. Devuelve { el, sucio(), guardar() }.
+  function crearCoachEntreno(w, fecha, leerSensaciones) {
+    var caja = document.createElement("div");
+    caja.className = "coach-caja";
+    var fila = document.createElement("div");
+    fila.className = "coach-fila";
+    var bCopiar = document.createElement("button");
+    bCopiar.type = "button";
+    bCopiar.className = "lpe-accion";
+    bCopiar.textContent = "📋 Copiar para el coach";
+    var bFb = document.createElement("button");
+    bFb.type = "button";
+    bFb.className = "lpe-accion";
+    var original = w.feedback_ia || "";
+    bFb.textContent = original ? "💬 Cambiar feedback" : "💬 Guardar feedback";
+    fila.appendChild(bCopiar);
+    fila.appendChild(bFb);
+    caja.appendChild(fila);
+    var estado = document.createElement("div");
+    estado.className = "coach-estado";
+    caja.appendChild(estado);
+
+    var manual = document.createElement("textarea");
+    manual.className = "coach-manual";
+    manual.readOnly = true;
+    manual.hidden = true;
+    caja.appendChild(manual);
+
+    var zona = document.createElement("div");
+    zona.className = "coach-pegar";
+    zona.hidden = true;
+    var ta = document.createElement("textarea");
+    ta.placeholder = "Pega aquí la respuesta de Claude…";
+    ta.addEventListener("input", function () { autoAjustar(ta); });
+    zona.appendChild(ta);
+    var filaB = document.createElement("div");
+    filaB.className = "coach-fila";
+    var bGuardar = document.createElement("button");
+    bGuardar.type = "button";
+    bGuardar.className = "lpe-accion coach-principal";
+    bGuardar.textContent = "Guardar feedback";
+    var bCancelar = document.createElement("button");
+    bCancelar.type = "button";
+    bCancelar.className = "lpe-accion";
+    bCancelar.textContent = "Cancelar";
+    filaB.appendChild(bGuardar);
+    filaB.appendChild(bCancelar);
+    zona.appendChild(filaB);
+    caja.appendChild(zona);
+
+    function avisar(texto, clase) { estado.textContent = texto; estado.className = "coach-estado" + (clase ? " " + clase : ""); }
+
+    bCopiar.addEventListener("click", function () {
+      if (!db) { avisar("Sin conexión: entra en tu cuenta para usar el coach.", "error"); return; }
+      avisar("Preparando el texto…");
+      manual.hidden = true;
+      var s = leerSensaciones();
+      var p = textoParaCoach(w, fecha, s.sens, s.rpe);
+      copiarTexto(p).then(function () {
+        avisar("Copiado ✓ Pégalo en un chat nuevo de Claude. ");
+        var a = document.createElement("a");
+        a.href = "https://claude.ai/new";
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = "Abrir Claude ↗";
+        estado.appendChild(a);
+      }).catch(function () {
+        p.then(function (t) {
+          manual.value = t;
+          manual.hidden = false;
+          autoAjustar(manual);
+          try { manual.focus(); manual.select(); manual.setSelectionRange(0, t.length); } catch (e) {}
+          avisar("No se pudo copiar solo. Copia el texto de abajo (mantén pulsado → Seleccionar todo → Copiar).");
+        }).catch(function () { avisar("No se pudo preparar el texto. Inténtalo otra vez.", "error"); });
+      });
+    });
+
+    bFb.addEventListener("click", function () {
+      zona.hidden = false;
+      ta.value = original;
+      autoAjustar(ta);
+      try { ta.focus(); } catch (e) {}
+    });
+    bCancelar.addEventListener("click", function () { zona.hidden = true; ta.value = ""; avisar(""); });
+
+    function sucio() { return !zona.hidden && ta.value.trim() !== original.trim(); }
+    function guardar() {
+      var texto = ta.value.trim();
+      if (!texto) return Promise.reject(new Error("vacío"));
+      return db.doc("workouts/" + idDeWorkout(w)).update({
+        feedback_ia: texto,
+        feedback_fecha: new Date().toISOString(),
+        feedback_origen: "claude-manual"
+      }).then(function () {
+        original = texto;
+        zona.hidden = true;
+        bFb.textContent = "💬 Cambiar feedback";
+        avisar("Feedback guardado ✓");
+      });
+    }
+    bGuardar.addEventListener("click", function () {
+      if (!db) return;
+      if (!ta.value.trim()) { avisar("Pega primero la respuesta de Claude.", "error"); return; }
+      bGuardar.disabled = true;
+      guardar().catch(function () { avisar("No se pudo guardar el feedback.", "error"); })
+        .then(function () { bGuardar.disabled = false; });
+    });
+
+    return { el: caja, sucio: sucio, guardar: guardar };
   }
 
   // El textarea crece con su contenido: se lee entero sin hacer scroll dentro
